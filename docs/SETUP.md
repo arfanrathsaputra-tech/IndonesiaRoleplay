@@ -9,7 +9,7 @@
 
 ## Hosting and database
 
-Lemehost advertises OpenMP game hosting separately from its Database service. Its public database product page lists MariaDB and PostgreSQL 17. This does not prove a database is included with the user's existing game-hosting plan. Confirm whether a separate database service has been purchased and obtain its hostname, port, database name, username and access/network rules from the Lemehost panel. Do not put credentials in GitHub or chat.
+Lemehost lists Game, Linux VPS and Database as separate service categories. However, the public Database category currently resolves to a MongoDB 8 product page, not a confirmed MariaDB/MySQL service. The home page's generic 'unlimited databases' wording is not enough to establish that a MySQL-compatible database is included with this open.mp plan. Do not purchase MongoDB for this gamemode: the current Pawn source and BlueG plugin use the MySQL protocol and SQL tables. Ask Lemehost support whether this specific game server can use an externally reachable MariaDB/MySQL database, whether outbound TCP is allowed, and whether the BlueG MySQL R41-4 plugin is supported. Do not put credentials in GitHub or chat.
 
 The current source uses the BlueG SA-MP-MySQL R41-4 API and MariaDB/MySQL-style SQL. If the database product is PostgreSQL-only for the user's provisioned instance, this source/plugin combination is not compatible without changing the data layer. Choose MariaDB for the current implementation, or deliberately port the code to PostgreSQL with a supported plugin.
 
