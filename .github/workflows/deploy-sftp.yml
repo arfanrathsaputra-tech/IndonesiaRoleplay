@@ -1,10 +1,10 @@
-name: Deploy IndonesiaRoleplay to Lemehost
+name: Build and deploy IndonesiaRoleplay to Lemehost
 
 on:
   workflow_dispatch:
     inputs:
       confirm_upload:
-        description: "Set true only after reviewing the build and approving upload to the production server"
+        description: "Set true only after reviewing this build and explicitly approving production upload"
         required: true
         type: boolean
         default: false
@@ -13,21 +13,88 @@ permissions:
   contents: read
 
 concurrency:
-  group: lemehost-sftp-deploy
+  group: lemehost-production-deploy
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Upload approved compiled AMX to Lemehost
-    if: ${{ inputs.confirm_upload == true }}
-    runs-on: ubuntu-latest
+  build:
+    name: Compile production source
+    runs-on: ubuntu-22.04
     steps:
-      - name: Checkout production branch
+      - name: Checkout main branch
         uses: actions/checkout@v4
         with:
           ref: main
 
-      - name: Validate deploy file and SFTP settings
+      - name: Install pinned official open.mp Pawn compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-linux.tar.gz \
+            --output /tmp/pawnc.tar.gz
+          echo "13977433acb1dfb23e3ec6354f622115d5073e97aced9395058a9db59d2564c2  /tmp/pawnc.tar.gz" | sha256sum --check
+          mkdir -p /tmp/pawnc
+          tar -xzf /tmp/pawnc.tar.gz -C /tmp/pawnc
+          PAWNCC="$(find /tmp/pawnc -type f -name pawncc -print -quit)"
+          test -n "$PAWNCC"
+          chmod +x "$PAWNCC"
+          PAWN_LIB_DIR="$(dirname "$(find /tmp/pawnc -type f -name libpawnc.so -print -quit)")"
+          test -f "$PAWN_LIB_DIR/libpawnc.so"
+          echo "PAWNCC=$PAWNCC" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PAWN_LIB_DIR:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned open.mp standard includes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/openmultiplayer/omp-stdlib.git /tmp/omp-stdlib
+          git -C /tmp/omp-stdlib checkout 716125eaed368456dd8e243bf63e642b7002463c
+          test -s /tmp/omp-stdlib/open.mp.inc
+
+      - name: Fetch pinned BlueG MySQL R41-4 Pawn include
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch R41-4 https://github.com/pBlueG/SA-MP-MySQL.git /tmp/mysql-plugin
+          test -s /tmp/mysql-plugin/a_mysql.inc.in
+          sed 's/@MYSQL_PLUGIN_VERSION@/R41-4/g' \
+            /tmp/mysql-plugin/a_mysql.inc.in > /tmp/mysql-plugin/a_mysql.inc
+          grep -q 'MySQL plugin R41-4' /tmp/mysql-plugin/a_mysql.inc
+
+      - name: Compile production gamemode
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$PAWNCC" gamemodes/IndonesiaRoleplay.pwn \
+            -i/tmp/omp-stdlib \
+            -i/tmp/mysql-plugin \
+            -ogamemodes/IndonesiaRoleplay.amx \
+            -d3 -Z
+          test -s gamemodes/IndonesiaRoleplay.amx
+          sha256sum gamemodes/IndonesiaRoleplay.amx
+
+      - name: Upload compiled AMX to workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IndonesiaRoleplay-production-candidate
+          path: gamemodes/IndonesiaRoleplay.amx
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Upload approved AMX to Lemehost
+    needs: build
+    if: ${{ inputs.confirm_upload == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download compiled production candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: IndonesiaRoleplay-production-candidate
+          path: ./release
+
+      - name: Validate SFTP settings and candidate
         shell: bash
         env:
           SFTP_HOST: ${{ secrets.LEMEHOST_SFTP_HOST }}
@@ -36,15 +103,15 @@ jobs:
           SFTP_PASSWORD: ${{ secrets.LEMEHOST_SFTP_PASSWORD }}
         run: |
           set -euo pipefail
-          test -s gamemodes/IndonesiaRoleplay.amx
+          test -s release/IndonesiaRoleplay.amx
           test -n "$SFTP_HOST"
           test -n "$SFTP_PORT"
           test -n "$SFTP_USERNAME"
           test -n "$SFTP_PASSWORD"
-          echo "AMX file and required SFTP secrets are present."
-          echo "No credentials will be printed."
+          sha256sum release/IndonesiaRoleplay.amx
+          echo "Candidate and SFTP secrets validated; credentials remain hidden."
 
-      - name: Upload compiled AMX only
+      - name: Upload only IndonesiaRoleplay.amx
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
         with:
           server: ${{ secrets.LEMEHOST_SFTP_HOST }}
@@ -52,7 +119,7 @@ jobs:
           username: ${{ secrets.LEMEHOST_SFTP_USERNAME }}
           password: ${{ secrets.LEMEHOST_SFTP_PASSWORD }}
           sftp_only: true
-          local_path: "./gamemodes/IndonesiaRoleplay.amx"
+          local_path: "./release/IndonesiaRoleplay.amx"
           remote_path: "/gamemodes/"
           delete_remote_files: false
           sftpArgs: "-o ConnectTimeout=15"
