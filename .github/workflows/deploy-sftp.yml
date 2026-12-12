@@ -1,0 +1,47 @@
+name: Deploy IndonesiaRoleplay to Lemehost
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "gamemodes/**"
+      - ".github/workflows/deploy-sftp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lemehost-sftp-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Upload gamemode files over SFTP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate deploy files
+        shell: bash
+        run: |
+          test -d gamemodes
+          if ! find gamemodes -maxdepth 1 -type f \\( -name '*.amx' -o -name '*.pwn' \\) | grep -q .; then
+            echo "No .amx or .pwn files found in gamemodes/"
+            exit 1
+          fi
+
+      - name: Upload gamemodes folder to Lemehost
+        uses: wlixcc/SFTP-Deploy-Action@v1.2.6
+        with:
+          server: ${{ secrets.LEMEHOST_SFTP_HOST }}
+          port: ${{ secrets.LEMEHOST_SFTP_PORT }}
+          username: ${{ secrets.LEMEHOST_SFTP_USERNAME }}
+          password: ${{ secrets.LEMEHOST_SFTP_PASSWORD }}
+          sftp_only: true
+          local_path: "./gamemodes/*"
+          remote_path: "/gamemodes/"
+          delete_remote_files: false
+          sftpArgs: "-o ConnectTimeout=15"
