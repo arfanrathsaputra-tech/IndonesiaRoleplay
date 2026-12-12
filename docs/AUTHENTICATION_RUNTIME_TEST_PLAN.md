@@ -37,7 +37,7 @@ The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the 
 | AUTH-07 | Account SELECT fails (invalid table/permission or controlled DB outage) | Fail closed; no registration dialog; no login | Redacted error code and client result |
 | AUTH-08 | Registration INSERT fails | No success message; no authenticated session | Redacted error code and DB row count |
 | AUTH-09 | Player disconnects while query is pending, then slot is reused | Stale callback must not affect the new player session | Server log and two-client result |
-| AUTH-10 | Several players authenticate while one auth query fails | Observe and document current conservative global-pending behavior; do not mark as passing if unrelated sessions are kicked | Per-client results |
+| AUTH-10 | Several players authenticate while one auth query fails | Only sessions pending the same query operation are rejected; sessions waiting on a different operation remain unaffected | Per-client results and operation-state logs |
 | AUTH-11 | Database becomes unavailable, then recovers | New sessions fail closed during outage; recovery behavior is understood and repeatable | Redacted server logs and connection checks |
 | AUTH-12 | Repeated login/registration dialog submissions | No overlapping hash/query operation or state corruption | Server log and client result |
 | AUTH-13 | Password hash storage | Encoded BCrypt hash fits VARCHAR(255); plaintext is never stored | Schema inspection without selecting hash values |
@@ -45,7 +45,7 @@ The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the 
 
 ## Known implementation limitations to test explicitly
 
-- `OnQueryError` receives error ID, error text, callback name, query text, and MySQL handle, but not the custom player ID/session token passed to the query callback. The current handler rejects every connected player with `g_DatabasePending` set when an authentication callback fails. This can disconnect unrelated pending sessions. This behavior is intentionally conservative but is not per-request isolation.
+- `OnQueryError` receives error ID, error text, callback name, query text, and MySQL handle, but not the custom player ID/session token passed to the query callback. The handler now tracks whether each pending session is performing an account SELECT or registration INSERT, and rejects only sessions pending the operation type named by the failed callback. If multiple players have the same operation pending, the callback still cannot identify which individual request failed; all same-operation pending sessions may be rejected. This is narrower than the previous global-pending behavior, but it is not per-request isolation and requires AUTH-10 runtime verification.
 - The authentication handler currently logs only the numeric error ID. Keep query text, error text, credentials, and password/hash values out of production logs.
 - Registration uses a unique username constraint as the final duplicate guard. Concurrent duplicate registration must be tested against the real database engine.
 - The source uses the R41-4 `mysql_connect_file` API. Confirm the INI file format and SSL settings against the exact deployed R41-4 binary; do not substitute documentation for another MySQL plugin fork.
