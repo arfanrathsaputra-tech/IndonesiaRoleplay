@@ -40,3 +40,21 @@ grep -q 'actions/upload-artifact@v4' .github/workflows/build-staging.yml || fail
 pass "CI remains compile-and-artifact only; no server deployment/control command found"
 
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
+
+# Authentication async-failure and stale-session regression guardrails.
+grep -Fq 'forward OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle);' "$source_file" || fail "BlueG R41-4 async query error callback declaration missing"
+grep -Fq 'public OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle)' "$source_file" || fail "async query error handler missing"
+grep -Fq 'strcmp(callback, "OnAccountCheck", true)' "$source_file" || fail "account lookup error callback filter missing"
+grep -Fq 'strcmp(callback, "OnAccountRegistered", true)' "$source_file" || fail "registration error callback filter missing"
+grep -Fq 'g_DatabaseFailed[playerid] = true;' "$source_file" || fail "database failure state is not recorded"
+grep -Fq 'if (g_DatabaseFailed[playerid]) return 1;' "$source_file" || fail "failed account lookup is not blocked from registration fallback"
+grep -Fq 'if (IsPlayerConnected(playerid) && g_DatabasePending[playerid])' "$source_file" || fail "pending authentication sessions are not guarded"
+grep -Fq 'g_SessionToken[playerid]++;' "$source_file" || fail "session token is not advanced on disconnect"
+grep -Fq 'g_DatabasePending[targetid] = true;' "$source_file" || fail "registration query pending state is not tracked"
+pass "async database failure and session-reuse guardrails present"
+
+test -s docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "authentication runtime test plan missing"
+for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14; do
+  grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
+done
+pass "all 14 authentication runtime scenarios are documented"
