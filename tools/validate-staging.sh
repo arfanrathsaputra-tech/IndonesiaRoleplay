@@ -20,16 +20,16 @@ grep -q '#include <samp_bcrypt>' "$source_file" || fail "BCrypt include missing"
 grep -q 'bcrypt_hash(' "$source_file" || fail "BCrypt registration hashing missing"
 grep -q 'bcrypt_verify(' "$source_file" || fail "BCrypt login verification missing"
 grep -q 'g_SessionToken' "$source_file" || fail "async session-token guard missing"
-grep -q 'if (!g_LoggedIn\[playerid\])' "$source_file" || fail "unauthenticated command gate missing"
+grep -Fq 'if (!g_LoggedIn[playerid])' "$source_file" || fail "unauthenticated command gate missing"
 ! grep -q 'SHA256_PassHash' "$source_file" || fail "deprecated SHA-256 password API remains"
 pass "authentication source guardrails present"
 
-grep -Eiq 'password_hash[[:space:]]+VARCHAR\\(255\\)' "$schema_file" || fail "fresh schema must store full encoded BCrypt hashes"
+grep -Fqi 'password_hash VARCHAR(255)' "$schema_file" || fail "fresh schema must store full encoded BCrypt hashes"
 grep -q 'UNIQUE KEY uq_accounts_username' "$schema_file" || fail "username uniqueness constraint missing"
-grep -q 'MODIFY COLUMN password_hash VARCHAR(255)' database/migrations/001_password_hash_varchar.sql || fail "legacy hash-width migration missing"
+grep -Fq 'MODIFY COLUMN password_hash VARCHAR(255)' database/migrations/001_password_hash_varchar.sql || fail "legacy hash-width migration missing"
 pass "account schema constraints present"
 
-if git ls-files | grep -E '(^|/)(mysql\\.ini|\\.env|id_rsa|.*\\.(pem|p12|pfx|key))$' >/dev/null; then
+if git ls-files | grep -E '(^|/)(mysql[.]ini|[.]env|id_rsa|.*[.](pem|p12|pfx|key))$' >/dev/null; then
   fail "tracked credential or private-key file detected"
 fi
 pass "no obvious credential/private-key filenames are tracked"
