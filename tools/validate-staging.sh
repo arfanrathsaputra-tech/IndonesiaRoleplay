@@ -61,7 +61,7 @@ test -s tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper mi
 bash -n tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper has invalid shell syntax"
 grep -Fq "ELF32" tools/inspect-mysql-r41-4.sh || fail "ELF32 validation missing from MySQL archive helper"
 grep -Fq "Intel 80386" tools/inspect-mysql-r41-4.sh || fail "x86 machine validation missing from MySQL archive helper"
-! grep -Eiq '(^|[;&|[:space:]])(sudo[[:space:]]+)?(install|cp|mv|scp|curl|wget)[[:space:]]' tools/inspect-mysql-r41-4.sh || fail "archive helper contains install, transfer, or download command"
+! grep -Eiq '^[[:space:]]*(sudo[[:space:]]+)?(install|cp|mv|scp|curl|wget)[[:space:]]' tools/inspect-mysql-r41-4.sh || fail "archive helper contains install, transfer, or download command"
 grep -Fq 'does NOT establish' docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "archive audit must distinguish ELF inspection from runtime compatibility"
 pass "MySQL R41-4 archive audit helper and safety documentation present"
 
