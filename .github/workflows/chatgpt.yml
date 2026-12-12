@@ -1,0 +1,97 @@
+name: ChatGPT integration
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Prompt untuk ChatGPT"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ask-chatgpt:
+    name: Kirim prompt ke ChatGPT
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Call OpenAI Responses API
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CHATGPT_MODEL: gpt-5.1
+          CHATGPT_PROMPT: ${{ inputs.prompt }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENAI_API_KEY}" ]; then
+            echo "::error::GitHub Actions secret OPENAI_API_KEY is missing or empty."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, urlopen
+
+          payload = {
+              "model": os.environ["CHATGPT_MODEL"],
+              "input": os.environ["CHATGPT_PROMPT"],
+          }
+          request = Request(
+              "https://api.openai.com/v1/responses",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Authorization": "Bearer " + os.environ["OPENAI_API_KEY"],
+                  "Content-Type": "application/json",
+                  "User-Agent": "IndonesiaRoleplay-chatgpt-workflow/1.0",
+              },
+              method="POST",
+          )
+
+          try:
+              with urlopen(request, timeout=120) as response:
+                  result = json.loads(response.read().decode("utf-8"))
+          except HTTPError as error:
+              detail = error.read().decode("utf-8", errors="replace")
+              print(f"::error::OpenAI API returned HTTP {error.code}.")
+              print(detail[:2000])
+              sys.exit(1)
+          except (URLError, TimeoutError) as error:
+              print(f"::error::Could not reach OpenAI API: {error}")
+              sys.exit(1)
+
+          text = result.get("output_text")
+          if not text:
+              chunks = []
+              for item in result.get("output", []):
+                  for content in item.get("content", []):
+                      if content.get("type") == "output_text":
+                          chunks.append(content.get("text", ""))
+              text = "\n".join(chunks).strip()
+
+          if not text:
+              print("::error::OpenAI API returned no text output.")
+              sys.exit(1)
+
+          print("Response:")
+          print(text)
+
+          summary_path = os.environ["GITHUB_STEP_SUMMARY"]
+          with open(summary_path, "a", encoding="utf-8") as summary:
+              summary.write("## ChatGPT response\n\n")
+              summary.write(text.replace("\r\n", "\n"))
+              summary.write("\n")
+
+          with open("chatgpt-response.txt", "w", encoding="utf-8") as output:
+              output.write(text)
+              output.write("\n")
+          PY
+
+      - name: Upload ChatGPT response
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatgpt-response
+          path: chatgpt-response.txt
+          if-no-files-found: error

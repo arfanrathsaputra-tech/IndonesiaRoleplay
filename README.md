@@ -13,6 +13,7 @@ Gamemode roleplay untuk open.mp yang dikembangkan dengan Pawn.
 ## Workflow GitHub Actions
 
 - [BR9LO read-only file inventory](.github/workflows/br9lo-readonly-check.yml): jalankan manual dari tab Actions untuk memeriksa metadata file/folder BR9LO serta membaca `server.cfg` secara terbatas. Hanya direktif non-rahasia dalam allowlist yang ditampilkan; password, pengaturan database, dan isi file lain tidak dicetak. Secret yang dibutuhkan: `BR9LO_CLIENT_API_KEY` (Client API key dengan izin baca server dan file). Workflow tidak menulis, menghapus, atau memindahkan file maupun mengubah server.
+- [ChatGPT integration](.github/workflows/chatgpt.yml): jalankan manual dari tab Actions untuk mengirim prompt ke model `gpt-5.1`. Simpan OpenAI API key sebagai repository secret bernama `OPENAI_API_KEY` melalui Settings > Secrets and variables > Actions. Workflow menampilkan jawaban di job summary dan mengunggahnya sebagai artifact `chatgpt-response`; key tidak ditulis ke log atau source.
 - [Build staging](.github/workflows/build-staging.yml): compile dan unggah artifact AMX untuk review, tanpa deployment.
 - [SFTP production](.github/workflows/deploy-sftp.yml): safety-locked; tidak melakukan upload.
 
