@@ -1,13 +1,31 @@
 name: BR9LO read-only file inventory
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/br9lo-readonly-check.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  workflow-registration:
+    name: Workflow registration check
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Confirm manual inventory is available
+        run: |
+          echo "BR9LO read-only inventory workflow is registered."
+          echo "Open Actions > BR9LO read-only file inventory > Run workflow."
+          echo "This registration check does not contact or modify the game server."
+
   inventory:
+    name: Read-only BR9LO file inventory
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
@@ -33,9 +51,8 @@ jobs:
           target = os.environ["SERVER_IDENTIFIER"]
           headers = {
               "Authorization": "Bearer " + key,
-              "Accept": "Application/vnd.pterodactyl.v1+json",
-              "Content-Type": "application/json",
-              "User-Agent": "IndonesiaRoleplay-readonly-inventory/1.0",
+              "Accept": "application/vnd.pterodactyl.v1+json",
+              "User-Agent": "IndonesiaRoleplay-readonly-inventory/1.1",
           }
 
           def get(path, params=None):
@@ -49,17 +66,26 @@ jobs:
               except HTTPError as e:
                   print(f"::error::Panel API returned HTTP {e.code} for {path}")
                   if e.code in (401, 403):
-                      print("Check the API key type, permissions, and server access.")
+                      print("Check that this is a Client API key with permission to view the server and its files.")
                   sys.exit(1)
               except (URLError, TimeoutError) as e:
                   print(f"::error::Could not reach panel API: {e}")
                   sys.exit(1)
 
           print("Checking API access and visible servers...")
-          payload = get("/api/client")
-          servers = [x.get("attributes", {}) for x in payload.get("data", [])]
-          for s in servers:
-              print(f"Accessible server: {s.get('name','(unnamed)')} | identifier={s.get('identifier','?')} | status={s.get('status') or 'unknown'}")
+          servers = []
+          page = 1
+          while True:
+              payload = get("/api/client", {"page": page})
+              servers.extend(x.get("attributes", {}) for x in payload.get("data", []))
+              pagination = payload.get("meta", {}).get("pagination", {})
+              total_pages = pagination.get("total_pages", page)
+              if page >= total_pages:
+                  break
+              page += 1
+
+          for server in servers:
+              print(f"Accessible server: {server.get('name','(unnamed)')} | identifier={server.get('identifier','?')} | suspended={server.get('is_suspended','unknown')}")
           server = next((s for s in servers if s.get("identifier") == target), None)
           if not server:
               print(f"::error::Server identifier {target} was not found in the account's accessible server list.")
@@ -71,6 +97,7 @@ jobs:
           entries = []
           max_dirs = 300
           max_entries = 5000
+          truncated = False
 
           while queue and len(seen) < max_dirs and len(entries) < max_entries:
               directory = queue.pop(0)
@@ -81,15 +108,23 @@ jobs:
               for item in listing.get("data", []):
                   a = item.get("attributes", {})
                   name = a.get("name", "")
+                  if not name or name in (".", "..") or "/" in name:
+                      continue
                   path = (directory.rstrip("/") + "/" + name) if directory != "/" else "/" + name
                   is_dir = not bool(a.get("is_file", True))
                   entries.append((path, is_dir, a.get("size"), a.get("modified_at")))
-                  if is_dir and len(seen) + len(queue) < max_dirs:
-                      queue.append(path)
+                  if is_dir:
+                      if len(seen) + len(queue) < max_dirs:
+                          queue.append(path)
+                      else:
+                          truncated = True
                   if len(entries) >= max_entries:
+                      truncated = True
                       break
               time.sleep(0.15)
 
+          if queue:
+              truncated = True
           entries.sort(key=lambda x: (x[0].lower(), not x[1]))
           files = [e for e in entries if not e[1]]
           dirs = [e for e in entries if e[1]]
@@ -99,7 +134,7 @@ jobs:
               kind = "DIR " if is_dir else "FILE"
               size_text = "-" if is_dir or size is None else str(size)
               print(f"{kind}\t{size_text}\t{modified or '-'}\t{path}")
-          if queue or len(entries) >= max_entries:
-              print("::warning::Inventory reached its safety limit; some deeper/larger directories may not have been listed.")
+          if truncated:
+              print("::warning::Inventory reached a safety limit; some directories or entries may not have been listed.")
           print("\nRead-only inventory completed. No file contents were downloaded and no server files were changed.")
           PY
