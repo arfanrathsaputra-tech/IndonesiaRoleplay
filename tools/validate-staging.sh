@@ -39,7 +39,6 @@ grep -q 'actions/upload-artifact@v4' .github/workflows/build-staging.yml || fail
 ! grep -Eiq 'ftp-action|sftp|scp |rsync .*@|/api/client/servers/.*/power' .github/workflows/build-staging.yml || fail "deployment or server-control command found in compile workflow"
 pass "CI remains compile-and-artifact only; no server deployment/control command found"
 
-
 # Authentication async-failure and stale-session regression guardrails.
 grep -Fq 'forward OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle);' "$source_file" || fail "BlueG R41-4 async query error callback declaration missing"
 grep -Fq 'public OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle)' "$source_file" || fail "async query error handler missing"
@@ -57,5 +56,13 @@ for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 A
   grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
 done
 pass "all 14 authentication runtime scenarios are documented"
+
+test -s tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper missing"
+bash -n tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper has invalid shell syntax"
+grep -Fq "ELF32" tools/inspect-mysql-r41-4.sh || fail "ELF32 validation missing from MySQL archive helper"
+grep -Fq "Intel 80386" tools/inspect-mysql-r41-4.sh || fail "x86 machine validation missing from MySQL archive helper"
+! grep -Eiq '(^|[;&|[:space:]])(sudo[[:space:]]+)?(install|cp|mv|scp|curl|wget)[[:space:]]' tools/inspect-mysql-r41-4.sh || fail "archive helper contains install, transfer, or download command"
+grep -Fq 'does NOT establish' docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "archive audit must distinguish ELF inspection from runtime compatibility"
+pass "MySQL R41-4 archive audit helper and safety documentation present"
 
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
