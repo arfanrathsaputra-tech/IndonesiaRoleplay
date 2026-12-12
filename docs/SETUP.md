@@ -56,3 +56,21 @@ The current code uses `SHA256_PassHash`, a fast hash that open.mp documentation 
 - Because the live configuration still selects GunGame, uploading `IndonesiaRoleplay.amx` alone does not activate IndonesiaRoleplay.
 - A successful SFTP transfer is not proof that the AMX loads, plugins/components load, the database connects, or gameplay works.
 - Never place SFTP or database passwords in chat, source files, workflow logs, or committed configuration. Store deployment credentials only in GitHub Actions secrets and database credentials only in the server's private configuration.
+
+
+## Verified upstream documentation notes (reviewed 2026-12-13)
+
+The official open.mp installation guide documents the Linux server package as `open.mp-linux-x86.tar.gz`, places legacy plugins in `plugins/`, and places designated open.mp components in `components/`. It explicitly warns that some SA-MP plugins need open.mp-compatible builds and identifies the appropriate directory for several component builds. Do not infer that a legacy plugin can be loaded as a component, or vice versa. Confirm the exact package and architecture with the hosting provider.
+
+The official open.mp installation guide also explicitly marks `SHA256_PassHash` as deprecated for password hashing and recommends BCrypt via the samp-bcrypt plugin. The API reference further explains that SHA-256 is fast and that a salt should be random and unique per player. Therefore the current source's deterministic player-name salt is not an acceptable public-account password design. The next authentication implementation must use a supported BCrypt implementation (or another independently verified slow password-hashing component), store the encoded hash output, and verify passwords through the library API. Do not create a custom cryptographic hash in Pawn.
+
+Useful official references:
+- https://open.mp/docs/server/Installation
+- https://open.mp/docs/scripting/functions/SHA256_PassHash
+- https://open.mp/docs/faq
+
+Community database components found during research are not official open.mp components. Their API, release provenance, supported server ABI, architecture, TLS requirements, and runtime dependencies must be checked against the actual Lemehost instance before selecting one. Do not switch the current source from BlueG R41-4 to a community component based only on a forum post or directory listing. Prefer a maintained, versioned release with source, documentation, reproducible build instructions, and a successful isolated staging test.
+
+## Current implementation decision
+
+Keep the current MySQL R41-4 source as a non-production scaffold until Lemehost confirms the supported database engine, outbound network access, and plugin/component ABI. The current successful CI build is compile-only and does not validate the native plugin or database at runtime. Do not merge a new authentication/database implementation into production until the chosen runtime dependency is verified and its API has been tested in a separate staging environment.
