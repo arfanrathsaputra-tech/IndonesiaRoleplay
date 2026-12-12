@@ -1,12 +1,13 @@
 name: Deploy IndonesiaRoleplay to Lemehost
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "gamemodes/*.amx"
   workflow_dispatch:
+    inputs:
+      confirm_upload:
+        description: "Set true only after reviewing the build and approving upload to the production server"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,19 +18,31 @@ concurrency:
 
 jobs:
   deploy:
-    name: Upload compiled AMX to Lemehost
+    name: Upload approved compiled AMX to Lemehost
+    if: ${{ inputs.confirm_upload == true }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout production branch
         uses: actions/checkout@v4
+        with:
+          ref: main
 
-      - name: Validate compiled gamemode
+      - name: Validate deploy file and SFTP settings
         shell: bash
+        env:
+          SFTP_HOST: ${{ secrets.LEMEHOST_SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.LEMEHOST_SFTP_PORT }}
+          SFTP_USERNAME: ${{ secrets.LEMEHOST_SFTP_USERNAME }}
+          SFTP_PASSWORD: ${{ secrets.LEMEHOST_SFTP_PASSWORD }}
         run: |
-          test -d gamemodes
-          test -f gamemodes/IndonesiaRoleplay.amx
+          set -euo pipefail
           test -s gamemodes/IndonesiaRoleplay.amx
-          echo "Validated gamemodes/IndonesiaRoleplay.amx"
+          test -n "$SFTP_HOST"
+          test -n "$SFTP_PORT"
+          test -n "$SFTP_USERNAME"
+          test -n "$SFTP_PASSWORD"
+          echo "AMX file and required SFTP secrets are present."
+          echo "No credentials will be printed."
 
       - name: Upload compiled AMX only
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
