@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - "gamemodes/**"
-      - ".github/workflows/deploy-sftp.yml"
   workflow_dispatch:
 
 permissions:
