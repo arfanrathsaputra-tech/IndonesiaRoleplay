@@ -46,7 +46,7 @@ grep -Fq 'strcmp(callback, "OnAccountCheck", true)' "$source_file" || fail "acco
 grep -Fq 'strcmp(callback, "OnAccountRegistered", true)' "$source_file" || fail "registration error callback filter missing"
 grep -Fq 'g_DatabaseFailed[playerid] = true;' "$source_file" || fail "database failure state is not recorded"
 grep -Fq 'if (g_DatabaseFailed[playerid]) return 1;' "$source_file" || fail "failed account lookup is not blocked from registration fallback"
-grep -Fq 'if (IsPlayerConnected(playerid) && g_DatabasePending[playerid])' "$source_file" || fail "pending authentication sessions are not guarded"
+grep -Fq 'IsPlayerConnected(playerid) && g_DatabasePending[playerid] &&' "$source_file" || fail "pending authentication sessions are not guarded"
 grep -Fq 'g_SessionToken[playerid]++;' "$source_file" || fail "session token is not advanced on disconnect"
 grep -Fq 'g_DatabasePending[targetid] = true;' "$source_file" || fail "registration query pending state is not tracked"
 grep -Fq 'g_DatabaseOperation[playerid] == failedOperation' "$source_file" || fail "database errors are not scoped by operation type"
