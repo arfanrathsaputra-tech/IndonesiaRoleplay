@@ -12,7 +12,7 @@ Current server protection rule: keep the existing GunGame mode active. Do not ed
 - `database/indonesiaroleplay.sql`: initial accounts table only.
 - `mysql.ini.example`: template only; if BlueG MySQL is retained, its `mysql_connect_file("mysql.ini")` call expects the INI file in the server root (same level as the server configuration), not inside `scriptfiles/`.
 - `.github/workflows/build-staging.yml`: build-only workflow for the `staging` branch; it does not contact the game server.
-- `.github/workflows/deploy-sftp.yml`: manual production workflow. It compiles the `main` branch, creates a candidate artifact, and only attempts SFTP when the manual boolean input `confirm_upload` is true. The upload step targets only `/gamemodes/IndonesiaRoleplay.amx`; it does not change the server configuration or restart the server.
+- `.github/workflows/deploy-sftp.yml`: production SFTP is safety-locked (`if: false`). The workflow may build a candidate artifact, but it cannot upload to Lemehost until the lock is deliberately reviewed and removed after isolated runtime validation.
 - The production workflow uses the GitHub Environment named `production`. Configure required reviewers under repository Settings → Environments → production before relying on that protection. The workflow's boolean input is an additional gate, not a substitute for environment protection.
 
 ## Hosting and database
