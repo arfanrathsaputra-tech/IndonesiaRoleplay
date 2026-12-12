@@ -43,6 +43,7 @@ jobs:
           test -f "$PAWN_LIB_DIR/libpawnc.so"
           echo "PAWNCC=$PAWNCC" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$PAWN_LIB_DIR:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          export LD_LIBRARY_PATH="$PAWN_LIB_DIR:${LD_LIBRARY_PATH:-}"
           "$PAWNCC" 2>&1 | head -n 8 || true
 
       - name: Fetch pinned open.mp standard includes
@@ -69,6 +70,14 @@ jobs:
           set -euo pipefail
           git clone --depth 1 --branch 0.4.2 https://github.com/Sreyas-Sreelal/samp-bcrypt.git /tmp/samp-bcrypt
           test -s /tmp/samp-bcrypt/include/samp_bcrypt.inc
+
+      - name: Validate repository helper and authentication schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/termux-check.sh
+          grep -q 'password_hash VARCHAR(255)' database/indonesiaroleplay.sql
+          ! grep -q 'SHA256_PassHash' gamemodes/IndonesiaRoleplay.pwn
 
       - name: Compile gamemode
         shell: bash
