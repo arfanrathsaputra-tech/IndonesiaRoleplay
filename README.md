@@ -1,24 +1,23 @@
 # IndonesiaRoleplay
 
-Gamemode roleplay berbasis open.mp dan Pawn. Repository ini dikembangkan pada branch `staging`; build CI hanya mengompilasi source dan menyimpan artifact untuk pemeriksaan. Workflow build tidak mengunggah file ke server.
+Gamemode roleplay untuk open.mp yang dikembangkan dengan Pawn.
 
-## Status
+## Status saat ini
 
-- Source gamemode: fondasi pengembangan, belum siap produksi.
-- Database: MySQL/MariaDB melalui BlueG MySQL R41-4.
-- Password: BCrypt melalui samp-bcrypt 0.4.2.
-- Server produksi: tetap menggunakan konfigurasi yang sudah aktif sampai seluruh tes staging dan persetujuan aktivasi selesai.
+- Repository memiliki branch `main` dan `staging`.
+- `staging` berisi implementasi pengembangan autentikasi BCrypt dan build CI. Build berhasil hanya membuktikan kompilasi; plugin native, koneksi database, autentikasi saat runtime, dan gameplay belum tervalidasi di server.
+- `main` masih berisi scaffold autentikasi lama berbasis `SHA256_PassHash`; jangan gunakan untuk server publik.
+- Workflow SFTP produksi dikunci dan tidak dapat mengunggah ke Lemehost sampai pengujian runtime terisolasi dan review keamanan selesai.
+- Server GunGame lama tidak boleh diubah atau diganti tanpa persetujuan aktivasi terpisah.
 
-## Mulai
+## Workflow GitHub Actions
 
-Baca [panduan setup](docs/SETUP.md), [rencana staging](docs/STAGING_PLAN.md), dan [catatan keputusan autentikasi/database](docs/AUTHENTICATION_DATABASE_DECISIONS.md).
+- [BR9LO read-only file inventory](.github/workflows/br9lo-readonly-check.yml): jalankan manual dari tab Actions untuk memeriksa metadata file/folder BR9LO serta membaca `server.cfg` secara terbatas. Hanya direktif non-rahasia dalam allowlist yang ditampilkan; password, pengaturan database, dan isi file lain tidak dicetak. Secret yang dibutuhkan: `BR9LO_CLIENT_API_KEY` (Client API key dengan izin baca server dan file). Workflow tidak menulis, menghapus, atau memindahkan file maupun mengubah server.
+- [Build staging](.github/workflows/build-staging.yml): compile dan unggah artifact AMX untuk review, tanpa deployment.
+- [SFTP production](.github/workflows/deploy-sftp.yml): safety-locked; tidak melakukan upload.
 
-Jangan commit `mysql.ini`, password database, token, atau kredensial SFTP. Gunakan `mysql.ini.example` sebagai template dan simpan file asli secara privat di root server.
+## Setup dan keselamatan
 
-## Build
+Baca [panduan setup dan rollout aman](docs/SETUP.md) sebelum mengubah dependensi, database, atau server. Jangan commit `mysql.ini`, token API, password database, atau kredensial SFTP. Simpan rahasia di GitHub Actions Secrets atau konfigurasi privat server yang sesuai.
 
-Push perubahan ke branch `staging` untuk menjalankan GitHub Actions. Build yang sukses hanya membuktikan kompilasi Pawn dan verifikasi file AMX; build bukan bukti plugin dapat dimuat, database dapat diakses, atau gameplay berjalan.
-
-## Keamanan dan deployment
-
-Jangan gunakan gamemode ini pada server publik sebelum plugin Linux yang cocok, koneksi database terenkripsi, migrasi skema, dan seluruh tes autentikasi lulus pada server staging terisolasi. Deployment ke Lemehost merupakan langkah terpisah dan tidak dilakukan oleh workflow build staging.
+Jangan mengaktifkan gamemode baru pada server produksi sebelum plugin Linux yang tepat, ABI open.mp, koneksi database/TLS, migrasi skema, dan alur registrasi/login diuji di instance staging terpisah.
