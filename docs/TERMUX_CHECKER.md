@@ -1,42 +1,38 @@
 # Termux checker (read-only)
 
-This helper checks the latest GitHub Actions build for the public `staging` branch of IndonesiaRoleplay. It does not compile on Android, access Lemehost, upload files, or modify the active server. It only reads GitHub's Actions API.
+This helper checks recent GitHub Actions builds for the public `staging` branch. It does not compile on Android, access Lemehost, inspect live server logs, upload files, or modify the active server. It reads GitHub's Actions API only.
 
-## Install in Termux
+## Install/update in Termux
 
-Use Termux and Termux:API from the same trusted distribution source. Then run:
+Use Termux and Termux:API from the same trusted distribution source. Open the Termux:API Android companion app once, then install the package:
 
 ```sh
 pkg update
 pkg install curl jq termux-api
 mkdir -p ~/IndonesiaRoleplay-tools
-```
-
-Copy `tools/termux-check.sh` from this repository into `~/IndonesiaRoleplay-tools/termux-check.sh`, then:
-
-```sh
+curl -L "https://raw.githubusercontent.com/arfanrathsaputra-tech/IndonesiaRoleplay/staging/tools/termux-check.sh" -o ~/IndonesiaRoleplay-tools/termux-check.sh
 chmod +x ~/IndonesiaRoleplay-tools/termux-check.sh
-~/IndonesiaRoleplay-tools/termux-check.sh
+bash -n ~/IndonesiaRoleplay-tools/termux-check.sh
+bash ~/IndonesiaRoleplay-tools/termux-check.sh
 ```
 
-The repository is public, so this read-only check does not need a GitHub token. Do not put GitHub tokens, SFTP passwords, or database credentials in the script.
+The repository is public, so this read-only check does not need a GitHub token. Never put GitHub tokens, SFTP passwords, or database credentials in the script.
 
-## Schedule approximately every 6 hours
+## Schedule
 
-Install the Termux:API Android app from the same source as Termux, open it once, and install the Termux package:
+Example: run approximately every 15 minutes (Android may defer jobs):
 
 ```sh
-pkg install termux-api
-termux-job-scheduler --script ~/IndonesiaRoleplay-tools/termux-check.sh --job-id 142869 --period-ms 21600000 --network any
+termux-job-scheduler --script ~/IndonesiaRoleplay-tools/termux-check.sh --job-id 142869 --period-ms 900000 --network any
 termux-job-scheduler --pending
 ```
 
-Android JobScheduler runs approximately, not at an exact minute. Android 7+ enforces a minimum period of 15 minutes. Battery optimization and vendor background restrictions can delay or stop jobs. See the Termux job scheduler documentation.
+Android JobScheduler enforces a minimum periodic interval and may defer execution because of battery optimization or vendor restrictions. Termux:API Android companion app and notification permission are required for notifications.
 
 ## What it detects
 
-- GitHub API/network errors.
-- Whether the latest staging build is queued, running, successful, or failed.
-- The GitHub Actions run URL to open for detailed logs.
+- GitHub API/network/HTTP errors and unexpected API response shape.
+- Latest staging build status and conclusion.
+- Completed failed, cancelled or timed-out runs among the ten latest runs, with one notification per run ID.
 
-This does not inspect the live Lemehost process, live server logs, MySQL health, or in-game behavior. Those require a separate authenticated monitoring endpoint or manual log export. Do not expose SFTP or database credentials to make this public read-only checker work.
+It does not inspect live Lemehost process state, live server logs, MySQL health or in-game behavior. Those require a separate authenticated read-only log source. Do not expose SFTP or database credentials to make this public checker work.
