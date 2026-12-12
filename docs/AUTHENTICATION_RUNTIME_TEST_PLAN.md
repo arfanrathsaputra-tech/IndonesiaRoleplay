@@ -1,0 +1,57 @@
+# Authentication runtime verification plan
+
+Status: planned; no runtime test has been executed by this document.
+Last reviewed: 2026-12-13
+
+## Scope and safety
+
+Run only on an isolated disposable open.mp staging instance with a dedicated test database and test accounts. Do not point tests at BR9LO production or Lemehost. Take and verify a database backup before destructive test cases. Do not place credentials, connection strings, password values, or full SQL statements in test logs.
+
+The current CI job proves that the Pawn source compiles against pinned include files and produces an AMX artifact. It does not prove that Linux plugin binaries load, native bindings resolve, MySQL connects, BCrypt callbacks work under load, or players can complete authentication in-game.
+
+## Dependency and ABI gate
+
+Before launching the test server, record and verify:
+
+- Exact open.mp server release and Linux architecture.
+- Exact MySQL R41-4 Linux binary variant, architecture, and dynamic-library dependencies.
+- Exact samp-bcrypt 0.4.2 Linux binary variant, architecture, and dynamic-library dependencies.
+- Required runtime libraries available on the host.
+- Plugin load order and server startup log; no missing library, unresolved native, or AMX load errors.
+- MySQL server product/version and supported authentication mechanism.
+- MySQL TLS enabled with CA verification for remote database connections.
+- Test database account has only the required privileges on the isolated test schema.
+
+The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the global `OnQueryError` callback. Its build configuration uses 32-bit compilation flags on UNIX. Do not assume a plugin binary is compatible solely because the Pawn include compiles; confirm the actual binary architecture and host ABI.
+
+## Test matrix
+
+| ID | Scenario | Expected result | Evidence to retain |
+|---|---|---|---|
+| AUTH-01 | Fresh username, valid password | Account created with a BCrypt encoded hash; user can proceed to login | Redacted DB row metadata and client result |
+| AUTH-02 | Existing username, correct password | Login succeeds; exactly one active session | Server log and client result |
+| AUTH-03 | Existing username, wrong password | Login denied; attempt counter increments | Server log and client result |
+| AUTH-04 | Three consecutive wrong passwords | Session disconnected | Client result |
+| AUTH-05 | Password shorter than 8 or longer than 64 on registration | Registration rejected; no DB row created | Client result and DB row count |
+| AUTH-06 | Duplicate registration submitted concurrently | Unique constraint prevents duplicate account; no false success | DB uniqueness check and client result |
+| AUTH-07 | Account SELECT fails (invalid table/permission or controlled DB outage) | Fail closed; no registration dialog; no login | Redacted error code and client result |
+| AUTH-08 | Registration INSERT fails | No success message; no authenticated session | Redacted error code and DB row count |
+| AUTH-09 | Player disconnects while query is pending, then slot is reused | Stale callback must not affect the new player session | Server log and two-client result |
+| AUTH-10 | Several players authenticate while one auth query fails | Observe and document current conservative global-pending behavior; do not mark as passing if unrelated sessions are kicked | Per-client results |
+| AUTH-11 | Database becomes unavailable, then recovers | New sessions fail closed during outage; recovery behavior is understood and repeatable | Redacted server logs and connection checks |
+| AUTH-12 | Repeated login/registration dialog submissions | No overlapping hash/query operation or state corruption | Server log and client result |
+| AUTH-13 | Password hash storage | Encoded BCrypt hash fits VARCHAR(255); plaintext is never stored | Schema inspection without selecting hash values |
+| AUTH-14 | Remote DB transport | TLS certificate verification succeeds; plaintext transport is rejected by policy | DB/server TLS status |
+
+## Known implementation limitations to test explicitly
+
+- `OnQueryError` receives error ID, error text, callback name, query text, and MySQL handle, but not the custom player ID/session token passed to the query callback. The current handler rejects every connected player with `g_DatabasePending` set when an authentication callback fails. This can disconnect unrelated pending sessions. This behavior is intentionally conservative but is not per-request isolation.
+- The authentication handler currently logs only the numeric error ID. Keep query text, error text, credentials, and password/hash values out of production logs.
+- Registration uses a unique username constraint as the final duplicate guard. Concurrent duplicate registration must be tested against the real database engine.
+- The source uses the R41-4 `mysql_connect_file` API. Confirm the INI file format and SSL settings against the exact deployed R41-4 binary; do not substitute documentation for another MySQL plugin fork.
+
+## Acceptance criteria
+
+A test is considered passed only when the test server starts with all required plugins loaded, all test cases have recorded outcomes, no credentials or password material are exposed, database state matches expected outcomes, and reconnect/session reuse tests pass. Mark compile, static validation, plugin load, DB integration, and in-game behavior as separate results.
+
+Production readiness additionally requires a reviewed migration and rollback plan, verified backup restore, explicit user approval, and separate BR9LO runtime validation. This document itself authorizes no upload, config change, migration, restart, or cutover.
