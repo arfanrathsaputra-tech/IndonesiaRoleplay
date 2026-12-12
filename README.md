@@ -12,7 +12,7 @@ Gamemode roleplay untuk open.mp yang dikembangkan dengan Pawn.
 
 ## Workflow GitHub Actions
 
-- [BR9LO read-only file inventory](.github/workflows/br9lo-readonly-check.yml): jalankan manual dari tab Actions untuk memeriksa metadata file/folder BR9LO. Secret yang dibutuhkan: `BR9LO_CLIENT_API_KEY` (Client API key dengan izin baca server dan file). Workflow tidak mengunduh isi file dan tidak mengubah server.
+- [BR9LO read-only file inventory](.github/workflows/br9lo-readonly-check.yml): jalankan manual dari tab Actions untuk memeriksa metadata file/folder BR9LO serta membaca `server.cfg` secara terbatas. Hanya direktif non-rahasia dalam allowlist yang ditampilkan; password, pengaturan database, dan isi file lain tidak dicetak. Secret yang dibutuhkan: `BR9LO_CLIENT_API_KEY` (Client API key dengan izin baca server dan file). Workflow tidak menulis, menghapus, atau memindahkan file maupun mengubah server.
 - [Build staging](.github/workflows/build-staging.yml): compile dan unggah artifact AMX untuk review, tanpa deployment.
 - [SFTP production](.github/workflows/deploy-sftp.yml): safety-locked; tidak melakukan upload.
 
