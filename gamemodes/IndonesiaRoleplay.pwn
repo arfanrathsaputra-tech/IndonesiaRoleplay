@@ -3,8 +3,8 @@
  * Runtime dependencies: BlueG MySQL R41-4 and samp-bcrypt 0.4.2.
  * mysql.ini must be in the server root, beside config.json.
  *
- * This source is not production-ready until the matching Linux x86 plugins,
- * database TLS/connectivity, and all staging authentication tests are verified.
+ * Not production-ready until matching Linux plugins, DB TLS/connectivity,
+ * and isolated staging authentication tests are verified.
  */
 #include <open.mp>
 #include <a_mysql>
@@ -197,8 +197,7 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
 
 public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
 {
-    if (!IsCurrentSession(targetid, sessionToken)) return 1;
-    if (playerid != targetid) return 1;
+    if (!IsCurrentSession(targetid, sessionToken) || playerid != targetid) return 1;
 
     new passwordHash[ACCOUNT_HASH_LENGTH], query[512];
     bcrypt_get_hash(passwordHash, sizeof passwordHash);
@@ -226,26 +225,25 @@ public OnAccountRegistered(playerid, sessionToken)
     if (cache_affected_rows() > 0)
     {
         SendClientMessage(playerid, 0x2ECC71FF, "Registrasi berhasil. Silakan login.");
-        GetPlayerName(playerid, g_AccountName[playerid], MAX_PLAYER_NAME);
-        mysql_format(g_SQL, g_StoredHash[playerid], ACCOUNT_HASH_LENGTH,
+        new query[192];
+        mysql_format(g_SQL, query, sizeof query,
             "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
             g_AccountName[playerid]);
-        mysql_tquery(g_SQL, g_StoredHash[playerid], "OnAccountCheck", "ii",
+        mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
             playerid, sessionToken);
     }
     else
     {
         SendClientMessage(playerid, 0xE74C3CFF,
-            "Registrasi gagal atau nama sudah digunakan. Silakan login kembali.");
-        Kick(playerid);
+            "Registrasi gagal atau nama sudah digunakan. Silakan coba lagi.");
+        ShowRegisterDialog(playerid);
     }
     return 1;
 }
 
 public OnPasswordVerified(playerid, bool:success, targetid, sessionToken)
 {
-    if (!IsCurrentSession(targetid, sessionToken)) return 1;
-    if (playerid != targetid) return 1;
+    if (!IsCurrentSession(targetid, sessionToken) || playerid != targetid) return 1;
     g_AuthPending[targetid] = false;
 
     if (success)
