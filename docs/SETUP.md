@@ -1,31 +1,37 @@
-# IndonesiaRoleplay — setup and deployment notes
+# IndonesiaRoleplay — setup and safe rollout
 
-## Current state
+## Repository contents
 
-- The repository contains the initial Pawn source in `gamemodes/IndonesiaRoleplay.pwn`.
-- `database/indonesiaroleplay.sql` creates the initial accounts table.
-- `mysql.ini.example` is a template only. Copy it to the **server root** as `mysql.ini`; do not put it in `scriptfiles/`. The MySQL plugin's `mysql_connect_file("mysql.ini")` reads a file name from the server root.
-- The existing Lemehost server currently runs the GunGame gamemode. Do not change `config.json` until the new gamemode compiles, the database connection works, and a test login succeeds.
-- GitHub Actions currently uploads files in `gamemodes/`; it does not yet compile Pawn source into AMX.
+- `gamemodes/IndonesiaRoleplay.pwn`: development scaffold only.
+- `database/indonesiaroleplay.sql`: initial accounts table.
+- `mysql.ini.example`: template only; copy to the server root as `mysql.ini`.
+- `.github/workflows/deploy-sftp.yml`: SFTP upload workflow. It currently uploads gamemode files; it does not compile Pawn.
 
-## Required compatibility checks
+## Hosting and database
 
-1. Confirm the server is open.mp on Linux and record the server build/version from its startup log.
-2. Confirm whether the host provides MySQL/MariaDB and create a database plus a restricted database user.
-3. Confirm that a Linux MySQL plugin compatible with the server architecture is available. The source currently targets the BlueG MySQL R41-4 API. The include is needed to compile; the matching Linux plugin is needed at runtime.
-4. Confirm that the Lemehost plan permits uploading/using legacy plugins. If the plugin is not already installed, ask Lemehost support before adding anything to the live server.
-5. Compile with the open.mp Pawn include and the matching `a_mysql.inc`. Treat compiler warnings as issues to review, not as proof that runtime integration works.
-6. Import `database/indonesiaroleplay.sql` into the database. Put real connection settings in root-level `mysql.ini`, never in this repository.
-7. Test registration, reconnect/login, wrong-password handling, disconnect/reconnect, and database outage on a staging/test server.
-8. Only after all checks pass, back up `config.json` and the active gamemode, then change `pawn.main_scripts` to `IndonesiaRoleplay 1` and add `mysql` to `pawn.legacy_plugins` if the host confirms the plugin is installed and loadable.
+Lemehost advertises OpenMP game hosting separately from its Database service. Its public database product page lists MariaDB and PostgreSQL 17. This does not prove a database is included with the user's existing game-hosting plan. Confirm whether a separate database service has been purchased and obtain its hostname, port, database name, username and access/network rules from the Lemehost panel. Do not put credentials in GitHub or chat.
 
-## Important security and implementation gaps
+The current source uses the BlueG SA-MP-MySQL R41-4 API and MariaDB/MySQL-style SQL. If the database product is PostgreSQL-only for the user's provisioned instance, this source/plugin combination is not compatible without changing the data layer. Choose MariaDB for the current implementation, or deliberately port the code to PostgreSQL with a supported plugin.
 
-This first scaffold is intentionally incomplete. It is not safe to call production-ready. Before a public launch, implement per-account random salts and a modern password-hashing approach supported by the runtime, registration/login timeouts, query error handling, per-connection race protection, account/character separation, audit logging, rate limiting, and secure database permissions. Do not reuse database credentials or expose them in logs or commits.
+## Server compatibility checklist
+
+1. In the Lemehost panel, confirm the server is open.mp on Linux and note its exact version/build from the startup log.
+2. Confirm the database service type is MariaDB (recommended for this code), its host and port, and whether the game server is allowed to connect to it.
+3. Confirm the host permits the BlueG MySQL R41-4 Linux plugin and that it is built for the server's architecture/runtime. The Pawn include is required only to compile; the matching plugin binary is required when the server runs.
+4. The MySQL plugin must be installed in the server's `plugins/` directory and loaded using `pawn.legacy_plugins: ["mysql"]`, but only after host confirmation.
+5. Compile the Pawn source with the open.mp include and the exact matching `a_mysql.inc`. Upload the resulting `.amx` to `gamemodes/`.
+6. Import `database/indonesiaroleplay.sql` into the MariaDB database.
+7. Copy `mysql.ini.example` to the server root as `mysql.ini` (same level as `config.json`) and fill in the real connection settings privately.
+8. Test on a staging server: startup, database connection, registration, duplicate registration, login, wrong password, reconnect, database outage and server restart.
+9. Back up `config.json` and the active GunGame files before changing `pawn.main_scripts` to `IndonesiaRoleplay 1`.
+
+## Authentication limitations
+
+The current code is a learning scaffold, not production-ready authentication. It uses `SHA256_PassHash`, which is a fast hash and is not an appropriate password-storage scheme for a public service. It also lacks a robust per-account salt and modern slow password hashing, registration/login race protection, query error recovery, account lockout policy, session timeout, and audit controls. Do not open public registration until those issues are redesigned and tested. Never log or commit database credentials.
 
 ## Deployment safety
 
 - Keep `delete_remote_files: false`.
-- Never mirror the entire server root from a phone or GitHub.
-- Keep the currently active GunGame AMX untouched until the replacement is tested.
-- A successful SFTP upload proves only that files transferred; it does not prove Pawn compilation, plugin loading, database connectivity, or gameplay correctness.
+- Do not mirror the entire server root from Android.
+- Do not replace the active GunGame gamemode until the new mode is compiled and passes staging tests.
+- A successful SFTP transfer is not proof that the AMX loads, plugins load, database connects, or gameplay works.
