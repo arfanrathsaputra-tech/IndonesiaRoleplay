@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Read-only GitHub Actions monitor for Termux. Never uploads or changes Lemehost.
+# Read-only GitHub Actions monitor. Never accesses or changes Lemehost.
 set -u
 
 OWNER="arfanrathsaputra-tech"
@@ -8,7 +8,6 @@ BRANCH="staging"
 WORKFLOW="build-staging.yml"
 API="https://api.github.com/repos/$OWNER/$REPO"
 STATE="$HOME/.indonesiaroleplay-notified-runs"
-mkdir -p "$HOME"
 
 notify() {
   local title="$1"
@@ -28,23 +27,30 @@ for cmd in curl jq; do
   fi
 done
 
-tmp="$(mktemp)"
+mkdir -p "$HOME"
+tmp="$(mktemp)" || exit 2
 trap 'rm -f "$tmp"' EXIT
 
-http_code="$(curl -L -sS --connect-timeout 15 --max-time 45 -o "$tmp" -w '%{http_code}' \
+http_code="$(curl --fail-with-body -L -sS --retry 2 --retry-delay 2 \
+  --connect-timeout 15 --max-time 45 -o "$tmp" -w '%{http_code}' \
   -H 'Accept: application/vnd.github+json' \
   -H 'X-GitHub-Api-Version: 2022-11-28' \
   "$API/actions/workflows/$WORKFLOW/runs?branch=$BRANCH&per_page=10")" || {
-    echo "ERROR: Cannot reach GitHub API (network/DNS/TLS)."
-    notify "IndonesiaRoleplay: GitHub unreachable" "Termux could not contact GitHub API. Check internet/network."
+    echo "ERROR: Cannot reach GitHub API (network/DNS/TLS/HTTP)."
+    notify "IndonesiaRoleplay: GitHub unreachable" "Termux could not read GitHub Actions. Check network and API availability."
     exit 3
   }
 
 if [ "$http_code" != "200" ]; then
   echo "ERROR: GitHub API returned HTTP $http_code"
   notify "IndonesiaRoleplay: GitHub API error" "GitHub API returned HTTP $http_code."
-  cat "$tmp"
   exit 4
+fi
+
+if ! jq -e '.workflow_runs | type == "array"' "$tmp" >/dev/null 2>&1; then
+  echo "ERROR: GitHub API response is not a workflow-runs document."
+  notify "IndonesiaRoleplay: invalid API response" "GitHub returned an unexpected response; check API status."
+  exit 5
 fi
 
 count="$(jq -r '.workflow_runs | length' "$tmp")"
@@ -56,7 +62,6 @@ fi
 echo "IndonesiaRoleplay CI monitor — branch: $BRANCH"
 jq -r '.workflow_runs[0] | "Latest run: #\(.run_number) | status: \(.status) | conclusion: \(.conclusion // "pending") | commit: \(.head_sha[0:12])\n\(.html_url)"' "$tmp"
 
-# Notify once for each failed/cancelled/timed-out run in the latest 10 runs.
 touch "$STATE"
 while IFS=$'\t' read -r run_id run_number conclusion url; do
   [ -n "$run_id" ] || continue
