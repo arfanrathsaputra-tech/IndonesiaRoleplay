@@ -152,8 +152,17 @@ public OnAccountCheck(playerid, sessionToken)
  */
 public OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle)
 {
-    #pragma unused error, callback, query, handle
-    printf("[IndonesiaRoleplay] MySQL query failed (error %d).", errorid);
+    #pragma unused error, query, handle
+
+    // Ignore failures from unrelated database features; only auth callbacks
+    // may invalidate pending authentication sessions.
+    if (strcmp(callback, "OnAccountCheck", true) != 0 &&
+        strcmp(callback, "OnAccountRegistered", true) != 0)
+    {
+        return 1;
+    }
+
+    printf("[IndonesiaRoleplay] Authentication query failed (error %d).", errorid);
 
     for (new playerid = 0; playerid < MAX_PLAYERS; playerid++)
     {
