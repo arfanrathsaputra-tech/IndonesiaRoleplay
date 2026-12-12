@@ -4,34 +4,41 @@
 
 This branch is for development and verification only. The production Lemehost server remains on its current GunGame configuration.
 
-- Work on the `staging` branch first.
-- The SFTP deployment workflow is restricted to pushes on `main`; do not merge staging changes into `main` until they pass review.
-- Do not upload files to the production server during development.
-- Do not change the production `config.json`, `pawn.main_scripts`, or plugin list.
+- Work on `staging` first.
+- Build CI compiles and stores an artifact only; it does not deploy.
+- Do not merge staging changes into `main` until review and acceptance tests pass.
+- Do not upload files to production during development.
+- Do not change production `config.json`, `pawn.main_scripts`, or plugin list.
 - Never commit `mysql.ini`, database passwords, SFTP passwords, API keys, or private keys.
 
-## Current blockers
+## Implemented in repository
 
-1. There is no confirmed MariaDB/MySQL service or external database endpoint.
-2. The gamemode source includes both `open.mp` and `a_mysql`; the exact compiler/include versions must be pinned before a reproducible build can be trusted.
-3. The MySQL R41-4 Linux plugin has not been installed or verified on a staging server.
-4. The current account code is only a prototype. It uses fast SHA-256 password hashing and has asynchronous callback/session race conditions. It must not be exposed to public registration.
+1. Replaced deprecated SHA-256 password handling with the samp-bcrypt 0.4.2 Pawn API.
+2. Added per-connection session tokens to reject stale asynchronous callbacks after disconnect/reconnect or player-slot reuse.
+3. Expanded the account hash column to VARCHAR(255) for encoded BCrypt values.
+4. Pinned the BCrypt include dependency in staging CI.
+5. Expanded build triggers to cover gamemode, database, and include changes.
+6. Removed the misplaced duplicate `scriptfiles/mysql.ini.example`; the supported template is in repository root.
+7. Added API response validation to the read-only Termux checker.
 
-## Work sequence
+## Remaining blockers
 
-1. Pin a specific open.mp server/compiler release and matching Pawn include.
-2. Pin the BlueG MySQL R41-4 include used at compile time. Record its exact upstream release and checksum.
-3. Add a CI build job that compiles the Pawn source but does not deploy or upload to any SFTP server.
-4. Fix compiler errors and warnings until the build is reproducible.
-5. Redesign account authentication, including a suitable slow password hash, per-account salt, rate limiting, duplicate-registration handling, and callback/session validation.
-6. Obtain confirmation of a MariaDB/MySQL endpoint and outbound network access from the host.
-7. Test on an isolated staging server and database. Verify startup, plugin loading, connection, registration, login, disconnect/reconnect, database outage, and restart.
-8. Only after explicit owner approval, prepare a separate production rollout plan with backups and rollback steps.
+1. Lemehost has not confirmed its actual database engine, external connectivity, TLS, server architecture, or support for the exact plugin binaries.
+2. The matching BlueG MySQL R41-4 and samp-bcrypt 0.4.2 Linux binaries have not been installed or runtime-tested on an isolated server.
+3. MySQL callback error paths and duplicate-registration races require runtime tests and stronger handling.
+4. Existing SHA-256 password hashes cannot be converted to BCrypt without the plaintext password; legacy accounts need a reset/re-registration migration plan.
+5. Authentication rate limiting, account lockout/backoff and audit events need additional design before public launch.
 
-## Acceptance criteria
+## Required tests
 
-- CI compiles the source successfully using pinned dependencies.
-- No secrets are present in repository files or build logs.
-- No production server files or settings were changed during staging.
-- Authentication and database behavior pass isolated tests.
-- Production deployment remains a separate, manually approved action.
+- CI compiles without errors and the AMX artifact is non-empty.
+- Plugin binaries load on the exact open.mp host architecture.
+- Database connection uses TLS with certificate verification.
+- New registration stores a BCrypt hash and rejects duplicate usernames.
+- Correct password succeeds; wrong password fails and attempt limit is enforced.
+- Disconnect/reconnect and player-slot reuse cannot accept stale callbacks.
+- Database outage fails closed and produces actionable logs.
+- Server restart and account persistence work.
+- No secrets appear in repository files or build logs.
+
+Production deployment remains a separate, manually reviewed action. The active GunGame stays unchanged until all gates pass and the owner explicitly approves activation.
