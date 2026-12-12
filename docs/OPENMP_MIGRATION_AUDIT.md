@@ -136,3 +136,21 @@ This audit does not authorize any production operation. Do not upload files, cha
 - open.mp, [GitHub releases](https://github.com/openmultiplayer/open.mp/releases)
 - BlueG MySQL plugin, [R41-4 source and releases](https://github.com/pBlueG/SA-MP-MySQL)
 - samp-bcrypt, [project source and releases](https://github.com/Sreyas-Sreelal/samp-bcrypt)
+
+
+## 10. Release metadata snapshot checked during this audit
+
+The following metadata was read from the projects' GitHub Releases API on 2026-12-13. This is a snapshot, not a guarantee that these are still the newest releases when deployment occurs.
+
+| Project | Release checked | Linux artifact metadata | Audit interpretation |
+|---|---|---|---|
+| open.mp server | `v1.6.7.3218` | `open.mp-linux-x86.tar.gz`; published SHA-256 `0f7bfe70bb68ea780fe24a910b69412046e53d10feb65a9d4a9de8ff1f7f1329` | Official x86 Linux package exists; verify host architecture and release freshness at packaging time |
+| samp-bcrypt | `0.4.2` | `samp-bcrypt-linux-x86.zip`; published SHA-256 `c966a29bb6fd18f9e07d0e77d7f5281d4fa011ba5b858ad59bdf85cfbac7823f` | Official Linux x86 asset and digest are published; still requires extraction, ELF/dependency inspection, and runtime test |
+| BlueG MySQL | `R41-4` | `mysql-R41-4-Debian.tar.gz`, `mysql-R41-4-Debian-static.tar.gz`, and `mysql-R41-4-CentOS7.tar.gz`; no asset digest was exposed in the release metadata response | Release is dated 2017-09-10; age and missing published digest make independent provenance/checksum verification and isolated compatibility testing mandatory |
+
+Release references:
+- [open.mp v1.6.7.3218](https://github.com/openmultiplayer/open.mp/releases/tag/v1.6.7.3218)
+- [samp-bcrypt 0.4.2](https://github.com/Sreyas-Sreelal/samp-bcrypt/releases/tag/0.4.2)
+- [BlueG MySQL R41-4](https://github.com/pBlueG/SA-MP-MySQL/releases/tag/R41-4)
+
+Do not place these values into a production download workflow without a fresh release check and a separately reviewed artifact-verification process. In particular, the existence of a Debian archive does not establish its ELF architecture, linked-library requirements, or compatibility with the host's open.mp build.
