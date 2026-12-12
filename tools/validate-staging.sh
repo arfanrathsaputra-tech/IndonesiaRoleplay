@@ -49,6 +49,8 @@ grep -Fq 'if (g_DatabaseFailed[playerid]) return 1;' "$source_file" || fail "fai
 grep -Fq 'if (IsPlayerConnected(playerid) && g_DatabasePending[playerid])' "$source_file" || fail "pending authentication sessions are not guarded"
 grep -Fq 'g_SessionToken[playerid]++;' "$source_file" || fail "session token is not advanced on disconnect"
 grep -Fq 'g_DatabasePending[targetid] = true;' "$source_file" || fail "registration query pending state is not tracked"
+grep -Fq 'g_DatabaseOperation[playerid] == failedOperation' "$source_file" || fail "database errors are not scoped by operation type"
+grep -Fq 'g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;' "$source_file" || fail "registration operation state is not tracked"
 pass "async database failure and session-reuse guardrails present"
 
 test -s docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "authentication runtime test plan missing"
