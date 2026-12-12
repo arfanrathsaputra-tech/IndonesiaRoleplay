@@ -1,0 +1,1 @@
+; Template koneksi MySQL IndonesiaRoleplay.\n; Salin menjadi scriptfiles/mysql.ini di server.\n; Jangan commit kredensial asli ke GitHub.\n\nhostname = 127.0.0.1\nusername = DATABASE_USERNAME\npassword = CHANGE_ME\ndatabase = DATABASE_NAME\n
