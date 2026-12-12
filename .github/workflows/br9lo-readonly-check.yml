@@ -136,5 +136,48 @@ jobs:
               print(f"{kind}\t{size_text}\t{modified or '-'}\t{path}")
           if truncated:
               print("::warning::Inventory reached a safety limit; some directories or entries may not have been listed.")
-          print("\nRead-only inventory completed. No file contents were downloaded and no server files were changed.")
+          # Read only a strict allowlist of non-secret server.cfg directives.
+          # Never print credentials, passwords, database settings, or arbitrary file contents.
+          from urllib.parse import quote
+
+          def read_text_file(path):
+              url = base + f"/api/client/servers/{target}/files/contents?file={quote(path, safe='')}"
+              req = Request(url, headers=headers, method="GET")
+              try:
+                  with urlopen(req, timeout=25) as response:
+                      return response.read(256 * 1024).decode("utf-8", errors="replace")
+              except HTTPError as e:
+                  if e.code == 404:
+                      print(f"CONFIG FILE NOT FOUND: {path}")
+                      return None
+                  print(f"::error::Could not read {path}: HTTP {e.code}")
+                  return None
+              except (URLError, TimeoutError) as e:
+                  print(f"::warning::Could not read {path}: {type(e).__name__}")
+                  return None
+
+          print("\nSafe server.cfg inspection (allowlisted directives only):")
+          config = read_text_file("/server.cfg")
+          if config is not None:
+              allowed = {
+                  "hostname", "maxplayers", "port", "lanmode", "announce",
+                  "query", "weburl", "gamemode0", "filterscripts", "plugins",
+                  "mapname", "language", "rcon"
+              }
+              found = set()
+              for raw_line in config.splitlines():
+                  line = raw_line.strip()
+                  if not line or line.startswith(("#", ";")):
+                      continue
+                  key, sep, value = line.partition(" ")
+                  key = key.strip().lower()
+                  if sep and key in allowed:
+                      value = value.strip()
+                      if key == "rcon":
+                          value = "enabled" if value.lower() in ("1", "true", "yes") else "disabled"
+                      print(f"{key} {value[:180]}")
+                      found.add(key)
+              print("Allowlisted directives found:", ", ".join(sorted(found)) if found else "(none)")
+
+          print("\nRead-only config inspection completed. No files were written, deleted, or moved.")
           PY
