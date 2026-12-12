@@ -1,25 +1,51 @@
 /*
- * IndonesiaRoleplay - open.mp gamemode foundation.
- * Requires the open.mp include and BlueG MySQL R41-4 include/plugin.
- * mysql_connect_file() reads mysql.ini from the server root, not scriptfiles/.
- * This is a development scaffold, not production-ready authentication.
- * Keep real database credentials out of GitHub.
+ * IndonesiaRoleplay - open.mp development gamemode.
+ * Runtime dependencies: BlueG MySQL R41-4 and samp-bcrypt 0.4.2.
+ * mysql.ini must be in the server root, beside config.json.
+ *
+ * Not production-ready until matching Linux plugins, DB TLS/connectivity,
+ * and isolated staging authentication tests are verified.
  */
 #include <open.mp>
 #include <a_mysql>
+#include <samp_bcrypt>
 
 #define MYSQL_CONFIG_FILE "mysql.ini"
 #define DIALOG_REGISTER (1000)
 #define DIALOG_LOGIN (1001)
 #define MAX_ACCOUNT_PASSWORD (64)
+#define ACCOUNT_HASH_LENGTH (BCRYPT_HASH_LENGTH)
 
 new MySQL:g_SQL = MYSQL_INVALID_HANDLE;
 new bool:g_LoggedIn[MAX_PLAYERS];
+new bool:g_AuthPending[MAX_PLAYERS];
 new g_LoginAttempts[MAX_PLAYERS];
+new g_SessionToken[MAX_PLAYERS];
+new g_AccountName[MAX_PLAYERS][MAX_PLAYER_NAME];
+new g_StoredHash[MAX_PLAYERS][ACCOUNT_HASH_LENGTH];
 
-forward OnAccountCheck(playerid);
-forward OnAccountRegistered(playerid);
-forward OnAccountLogin(playerid);
+forward OnAccountCheck(playerid, sessionToken);
+forward OnAccountRegistered(playerid, sessionToken);
+forward OnPasswordHashed(playerid, hashid, targetid, sessionToken);
+forward OnPasswordVerified(playerid, bool:success, targetid, sessionToken);
+
+stock bool:IsCurrentSession(playerid, sessionToken)
+{
+    return IsPlayerConnected(playerid) && g_SessionToken[playerid] == sessionToken;
+}
+
+stock ShowRegisterDialog(playerid)
+{
+    ShowPlayerDialog(playerid, DIALOG_REGISTER, DIALOG_STYLE_PASSWORD,
+        "IndonesiaRoleplay - Registrasi",
+        "Buat password 8-64 karakter:", "Daftar", "Keluar");
+}
+
+stock ShowLoginDialog(playerid, const message[])
+{
+    ShowPlayerDialog(playerid, DIALOG_LOGIN, DIALOG_STYLE_PASSWORD,
+        "IndonesiaRoleplay - Login", message, "Login", "Keluar");
+}
 
 main() {}
 
@@ -30,57 +56,81 @@ public OnGameModeInit()
     ShowNameTags(true);
     UsePlayerPedAnims();
 
+    bcrypt_set_thread_limit(2);
     g_SQL = mysql_connect_file(MYSQL_CONFIG_FILE);
     if (g_SQL == MYSQL_INVALID_HANDLE || mysql_errno(g_SQL) != 0)
     {
-        print("[IndonesiaRoleplay] MySQL connection failed. Check mysql.ini in the server root and verify the database service.");
+        print("[IndonesiaRoleplay] FATAL: MySQL unavailable; authentication is disabled.");
         return 1;
     }
-    print("[IndonesiaRoleplay] MySQL connected.");
+    print("[IndonesiaRoleplay] MySQL connection established.");
     return 1;
 }
 
 public OnGameModeExit()
 {
-    if (g_SQL != MYSQL_INVALID_HANDLE) mysql_close(g_SQL);
+    if (g_SQL != MYSQL_INVALID_HANDLE)
+    {
+        mysql_close(g_SQL);
+        g_SQL = MYSQL_INVALID_HANDLE;
+    }
     return 1;
 }
 
 public OnPlayerConnect(playerid)
 {
+    g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
+    g_AuthPending[playerid] = false;
     g_LoginAttempts[playerid] = 0;
+    g_AccountName[playerid][0] = EOS;
+    g_StoredHash[playerid][0] = EOS;
     TogglePlayerSpectating(playerid, true);
 
-    new query[160], playerName[MAX_PLAYER_NAME];
-    GetPlayerName(playerid, playerName, sizeof playerName);
+    if (g_SQL == MYSQL_INVALID_HANDLE)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Layanan akun sedang tidak tersedia. Coba lagi nanti.");
+        Kick(playerid);
+        return 1;
+    }
+
+    new query[192];
+    GetPlayerName(playerid, g_AccountName[playerid], MAX_PLAYER_NAME);
     mysql_format(g_SQL, query, sizeof query,
-        "SELECT id FROM accounts WHERE username = '%e' LIMIT 1", playerName);
-    mysql_tquery(g_SQL, query, "OnAccountCheck", "i", playerid);
+        "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
+        g_AccountName[playerid]);
+    mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
+        playerid, g_SessionToken[playerid]);
     return 1;
 }
 
 public OnPlayerDisconnect(playerid, reason)
 {
+    g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
+    g_AuthPending[playerid] = false;
+    g_StoredHash[playerid][0] = EOS;
     return 1;
 }
 
-public OnAccountCheck(playerid)
+public OnAccountCheck(playerid, sessionToken)
 {
-    if (!IsPlayerConnected(playerid)) return 1;
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
 
     if (cache_num_rows() > 0)
     {
-        ShowPlayerDialog(playerid, DIALOG_LOGIN, DIALOG_STYLE_PASSWORD,
-            "IndonesiaRoleplay - Login",
-            "Akun ditemukan. Masukkan password akun Anda:", "Login", "Keluar");
+        cache_get_value_name(0, "password_hash", g_StoredHash[playerid], ACCOUNT_HASH_LENGTH);
+        if (g_StoredHash[playerid][0] == EOS)
+        {
+            SendClientMessage(playerid, 0xE74C3CFF, "Data akun tidak valid. Hubungi administrator.");
+            Kick(playerid);
+            return 1;
+        }
+        ShowLoginDialog(playerid, "Akun ditemukan. Masukkan password Anda:");
     }
     else
     {
-        ShowPlayerDialog(playerid, DIALOG_REGISTER, DIALOG_STYLE_PASSWORD,
-            "IndonesiaRoleplay - Registrasi",
-            "Akun belum terdaftar. Buat password 6-64 karakter:", "Daftar", "Keluar");
+        ShowRegisterDialog(playerid);
     }
     return 1;
 }
@@ -112,94 +162,109 @@ public OnPlayerCommandText(playerid, cmdtext[])
 
 public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
 {
+    if (dialogid != DIALOG_REGISTER && dialogid != DIALOG_LOGIN) return 0;
     if (!response)
     {
         Kick(playerid);
         return 1;
     }
+    if (g_AuthPending[playerid]) return 1;
 
+    new passwordLength = strlen(inputtext);
     if (dialogid == DIALOG_REGISTER)
     {
-        if (strlen(inputtext) < 6 || strlen(inputtext) > MAX_ACCOUNT_PASSWORD)
+        if (passwordLength < 8 || passwordLength > MAX_ACCOUNT_PASSWORD)
         {
-            ShowPlayerDialog(playerid, DIALOG_REGISTER, DIALOG_STYLE_PASSWORD,
-                "IndonesiaRoleplay - Registrasi",
-                "Password harus 6-64 karakter. Coba lagi:", "Daftar", "Keluar");
+            ShowRegisterDialog(playerid);
             return 1;
         }
-
-        new playerName[MAX_PLAYER_NAME], passwordHash[65], query[512];
-        GetPlayerName(playerid, playerName, sizeof playerName);
-        SHA256_PassHash(inputtext, playerName, passwordHash, sizeof passwordHash);
-        mysql_format(g_SQL, query, sizeof query,
-            "INSERT INTO accounts (username, password_hash) VALUES ('%e', '%e')",
-            playerName, passwordHash);
-        mysql_tquery(g_SQL, query, "OnAccountRegistered", "i", playerid);
+        g_AuthPending[playerid] = true;
+        bcrypt_hash(playerid, "OnPasswordHashed", inputtext, BCRYPT_COST,
+            "ii", playerid, g_SessionToken[playerid]);
         return 1;
     }
 
-    if (dialogid == DIALOG_LOGIN)
+    if (passwordLength < 1 || passwordLength > MAX_ACCOUNT_PASSWORD)
     {
-        if (strlen(inputtext) < 1 || strlen(inputtext) > MAX_ACCOUNT_PASSWORD)
-        {
-            ShowPlayerDialog(playerid, DIALOG_LOGIN, DIALOG_STYLE_PASSWORD,
-                "IndonesiaRoleplay - Login",
-                "Password tidak valid. Masukkan kembali:", "Login", "Keluar");
-            return 1;
-        }
-
-        new playerName[MAX_PLAYER_NAME], passwordHash[65], query[256];
-        GetPlayerName(playerid, playerName, sizeof playerName);
-        SHA256_PassHash(inputtext, playerName, passwordHash, sizeof passwordHash);
-        mysql_format(g_SQL, query, sizeof query,
-            "SELECT id FROM accounts WHERE username = '%e' AND password_hash = '%e' LIMIT 1",
-            playerName, passwordHash);
-        mysql_tquery(g_SQL, query, "OnAccountLogin", "i", playerid);
+        ShowLoginDialog(playerid, "Password tidak valid. Masukkan kembali:");
         return 1;
     }
-    return 0;
+    g_AuthPending[playerid] = true;
+    bcrypt_verify(playerid, "OnPasswordVerified", inputtext,
+        g_StoredHash[playerid], "ii", playerid, g_SessionToken[playerid]);
+    return 1;
 }
 
-public OnAccountRegistered(playerid)
+public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
 {
-    if (!IsPlayerConnected(playerid)) return 1;
+    if (!IsCurrentSession(targetid, sessionToken) || playerid != targetid) return 1;
+
+    new passwordHash[ACCOUNT_HASH_LENGTH], query[512];
+    bcrypt_get_hash(passwordHash, sizeof passwordHash);
+    if (passwordHash[0] == EOS)
+    {
+        g_AuthPending[targetid] = false;
+        SendClientMessage(targetid, 0xE74C3CFF, "Pembuatan hash gagal. Silakan coba lagi.");
+        ShowRegisterDialog(targetid);
+        return 1;
+    }
+
+    mysql_format(g_SQL, query, sizeof query,
+        "INSERT INTO accounts (username, password_hash) VALUES ('%e', '%e')",
+        g_AccountName[targetid], passwordHash);
+    mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii",
+        targetid, sessionToken);
+    return 1;
+}
+
+public OnAccountRegistered(playerid, sessionToken)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    g_AuthPending[playerid] = false;
+
     if (cache_affected_rows() > 0)
     {
         SendClientMessage(playerid, 0x2ECC71FF, "Registrasi berhasil. Silakan login.");
-        ShowPlayerDialog(playerid, DIALOG_LOGIN, DIALOG_STYLE_PASSWORD,
-            "IndonesiaRoleplay - Login",
-            "Akun berhasil dibuat. Masukkan password:", "Login", "Keluar");
+        new query[192];
+        mysql_format(g_SQL, query, sizeof query,
+            "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
+            g_AccountName[playerid]);
+        mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
+            playerid, sessionToken);
     }
     else
     {
-        SendClientMessage(playerid, 0xE74C3CFF, "Registrasi gagal. Hubungi administrator.");
-        Kick(playerid);
+        SendClientMessage(playerid, 0xE74C3CFF,
+            "Registrasi gagal atau nama sudah digunakan. Silakan coba lagi.");
+        ShowRegisterDialog(playerid);
     }
     return 1;
 }
 
-public OnAccountLogin(playerid)
+public OnPasswordVerified(playerid, bool:success, targetid, sessionToken)
 {
-    if (!IsPlayerConnected(playerid)) return 1;
-    if (cache_num_rows() > 0)
+    if (!IsCurrentSession(targetid, sessionToken) || playerid != targetid) return 1;
+    g_AuthPending[targetid] = false;
+
+    if (success)
     {
-        g_LoggedIn[playerid] = true;
-        TogglePlayerSpectating(playerid, false);
-        SpawnPlayer(playerid);
-        SendClientMessage(playerid, 0x2ECC71FF, "Login berhasil. Selamat datang di IndonesiaRoleplay.");
+        g_LoggedIn[targetid] = true;
+        g_LoginAttempts[targetid] = 0;
+        TogglePlayerSpectating(targetid, false);
+        SpawnPlayer(targetid);
+        SendClientMessage(targetid, 0x2ECC71FF,
+            "Login berhasil. Selamat datang di IndonesiaRoleplay.");
     }
     else
     {
-        g_LoginAttempts[playerid]++;
-        if (g_LoginAttempts[playerid] >= 3)
+        g_LoginAttempts[targetid]++;
+        if (g_LoginAttempts[targetid] >= 3)
         {
-            SendClientMessage(playerid, 0xE74C3CFF, "Terlalu banyak percobaan login.");
-            Kick(playerid);
+            SendClientMessage(targetid, 0xE74C3CFF, "Terlalu banyak percobaan login.");
+            Kick(targetid);
             return 1;
         }
-        ShowPlayerDialog(playerid, DIALOG_LOGIN, DIALOG_STYLE_PASSWORD,
-            "IndonesiaRoleplay - Login",
-            "Password salah. Silakan coba lagi:", "Login", "Keluar");
+        ShowLoginDialog(targetid, "Password salah. Silakan coba lagi:");
     }
     return 1;
 }

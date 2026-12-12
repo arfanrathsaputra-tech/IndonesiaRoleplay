@@ -1,0 +1,109 @@
+name: Build IndonesiaRoleplay (staging only)
+
+on:
+  push:
+    branches:
+      - staging
+    paths:
+      - "gamemodes/**"
+      - "database/**"
+      - "includes/**"
+      - "tools/**"
+      - ".github/workflows/build-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indonesia-roleplay-staging-build
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile Pawn source without deployment
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout staging branch
+        uses: actions/checkout@v4
+
+      - name: Install pinned official open.mp Pawn compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-linux.tar.gz \
+            --output /tmp/pawnc.tar.gz
+          echo "13977433acb1dfb23e3ec6354f622115d5073e97aced9395058a9db59d2564c2  /tmp/pawnc.tar.gz" | sha256sum --check
+          mkdir -p /tmp/pawnc
+          tar -xzf /tmp/pawnc.tar.gz -C /tmp/pawnc
+          PAWNCC="$(find /tmp/pawnc -type f -name pawncc -print -quit)"
+          test -n "$PAWNCC"
+          chmod +x "$PAWNCC"
+          PAWN_LIB_DIR="$(dirname "$(find /tmp/pawnc -type f -name libpawnc.so -print -quit)")"
+          test -f "$PAWN_LIB_DIR/libpawnc.so"
+          echo "PAWNCC=$PAWNCC" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PAWN_LIB_DIR:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          export LD_LIBRARY_PATH="$PAWN_LIB_DIR:${LD_LIBRARY_PATH:-}"
+          "$PAWNCC" 2>&1 | head -n 8 || true
+
+      - name: Fetch pinned open.mp standard includes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/openmultiplayer/omp-stdlib.git /tmp/omp-stdlib
+          git -C /tmp/omp-stdlib checkout 716125eaed368456dd8e243bf63e642b7002463c
+          test -s /tmp/omp-stdlib/open.mp.inc
+
+      - name: Fetch pinned BlueG MySQL R41-4 Pawn include
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch R41-4 https://github.com/pBlueG/SA-MP-MySQL.git /tmp/mysql-plugin
+          test -s /tmp/mysql-plugin/a_mysql.inc.in
+          sed 's/@MYSQL_PLUGIN_VERSION@/R41-4/g' \
+            /tmp/mysql-plugin/a_mysql.inc.in > /tmp/mysql-plugin/a_mysql.inc
+          grep -q 'MySQL plugin R41-4' /tmp/mysql-plugin/a_mysql.inc
+
+      - name: Fetch pinned samp-bcrypt 0.4.2 include
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 0.4.2 https://github.com/Sreyas-Sreelal/samp-bcrypt.git /tmp/samp-bcrypt
+          test -s /tmp/samp-bcrypt/include/samp_bcrypt.inc
+
+      - name: Validate repository helper and authentication schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/termux-check.sh
+          bash -n tools/validate-staging.sh
+          bash tools/validate-staging.sh
+
+      - name: Compile gamemode
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p gamemodes
+          "$PAWNCC" gamemodes/IndonesiaRoleplay.pwn \
+            -i/tmp/omp-stdlib \
+            -i/tmp/mysql-plugin \
+            -i/tmp/samp-bcrypt/include \
+            -ogamemodes/IndonesiaRoleplay.amx \
+            -d3 -Z
+
+      - name: Verify compiled AMX
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s gamemodes/IndonesiaRoleplay.amx
+          file gamemodes/IndonesiaRoleplay.amx
+          sha256sum gamemodes/IndonesiaRoleplay.amx
+
+      - name: Upload build artifact for review (not server deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: IndonesiaRoleplay-staging-build
+          path: gamemodes/IndonesiaRoleplay.amx
+          if-no-files-found: error
+          retention-days: 7
