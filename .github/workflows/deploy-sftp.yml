@@ -82,10 +82,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # SAFETY LOCK: main still contains legacy SHA-256 authentication and has not
+  # passed isolated runtime/plugin/database tests. Keep production SFTP disabled.
+  # Re-enable only after a reviewed PR, staging runtime validation, backup, and
+  # a separate explicit production approval.
   deploy:
-    name: Upload approved AMX to Lemehost
+    name: Production upload disabled pending validation
     needs: build
-    if: ${{ inputs.confirm_upload == true }}
+    if: ${{ false }}
     runs-on: ubuntu-latest
     environment:
       name: production
