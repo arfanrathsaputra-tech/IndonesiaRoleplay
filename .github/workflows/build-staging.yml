@@ -1,0 +1,65 @@
+name: Build IndonesiaRoleplay (staging only)
+
+on:
+  push:
+    branches:
+      - staging
+    paths:
+      - "gamemodes/IndonesiaRoleplay.pwn"
+      - ".github/workflows/build-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile Pawn source without deployment
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout staging branch
+        uses: actions/checkout@v4
+
+      - name: Install 32-bit runtime for bundled Pawn compiler
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y libc6:i386 libstdc++6:i386
+
+      - name: Download pinned open.mp server package
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/openmultiplayer/open.mp/releases/download/v1.5.8.3079/open.mp-linux-x86.tar.gz \
+            --output /tmp/openmp.tar.gz
+          mkdir -p /tmp/openmp
+          tar -xzf /tmp/openmp.tar.gz -C /tmp/openmp
+          test -x /tmp/openmp/qawno/pawncc || chmod +x /tmp/openmp/qawno/pawncc
+          test -f /tmp/openmp/qawno/include/open.mp
+
+      - name: Fetch pinned BlueG MySQL R41-4 Pawn include
+        run: |
+          git clone --depth 1 --branch R41-4 https://github.com/pBlueG/SA-MP-MySQL.git /tmp/mysql-plugin
+          sed 's/@MYSQL_PLUGIN_VERSION@/R41-4/g' \
+            /tmp/mysql-plugin/a_mysql.inc.in > /tmp/a_mysql.inc
+          grep -q 'MySQL plugin R41-4' /tmp/a_mysql.inc
+
+      - name: Compile gamemode
+        run: |
+          /tmp/openmp/qawno/pawncc \
+            -i/tmp/openmp/qawno/include \
+            -i/tmp \
+            -o${GITHUB_WORKSPACE}/gamemodes/IndonesiaRoleplay.amx \
+            ${GITHUB_WORKSPACE}/gamemodes/IndonesiaRoleplay.pwn
+
+      - name: Verify compiled output
+        run: |
+          test -s gamemodes/IndonesiaRoleplay.amx
+          file gamemodes/IndonesiaRoleplay.amx
+
+      - name: Upload build artifact for review (not server deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: IndonesiaRoleplay-staging-build
+          path: gamemodes/IndonesiaRoleplay.amx
+          if-no-files-found: error
+          retention-days: 7
