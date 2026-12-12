@@ -33,7 +33,7 @@ public OnGameModeInit()
     g_SQL = mysql_connect_file(MYSQL_CONFIG_FILE);
     if (g_SQL == MYSQL_INVALID_HANDLE || mysql_errno(g_SQL) != 0)
     {
-        print("[IndonesiaRoleplay] MySQL connection failed. Check scriptfiles/mysql.ini.");
+        print("[IndonesiaRoleplay] MySQL connection failed. Check mysql.ini in the server root and verify the database service.");
         return 1;
     }
     print("[IndonesiaRoleplay] MySQL connected.");
