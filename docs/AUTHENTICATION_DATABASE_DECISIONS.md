@@ -40,3 +40,22 @@ Fresh installs use `password_hash VARCHAR(255)` to store encoded BCrypt hashes. 
 - A tested staging-to-production rollback plan.
 
 No production database credentials, plugin binaries, or server configuration have been changed.
+
+
+## Asynchronous SQL error handling update
+
+The authentication path now tracks database-pending operations separately from BCrypt work.
+BlueG MySQL R41-4 exposes the global `OnQueryError(errorid, error[], callback[], query[], MySQL:handle)`
+callback for failed threaded queries. The handler logs only the numeric error code (not SQL text),
+marks pending authentication requests failed, and disconnects affected sessions. This is
+intentionally fail-closed: a failed account lookup must never be treated as an absent account
+and shown a registration dialog.
+
+This is a conservative first guard, not a complete per-request correlation mechanism. The plugin
+error callback does not include the custom player/session arguments supplied to each query.
+If several authentication queries are in flight when one fails, all database-pending sessions
+are rejected. A later iteration should add a query/request correlation layer and runtime tests
+for simultaneous failures, duplicate registration, disconnect/reconnect, and DB outage recovery.
+
+Validation still required: pinned Pawn compilation, plugin ABI/runtime compatibility, real MySQL
+integration, and in-game authentication testing. No production migration or server change is authorized.
