@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - "gamemodes/**"
+      - "gamemodes/*.amx"
   workflow_dispatch:
 
 permissions:
@@ -17,22 +17,21 @@ concurrency:
 
 jobs:
   deploy:
-    name: Upload gamemode files over SFTP
+    name: Upload compiled AMX to Lemehost
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate deploy files
+      - name: Validate compiled gamemode
         shell: bash
         run: |
           test -d gamemodes
-          if ! find gamemodes -maxdepth 1 -type f \\( -name '*.amx' -o -name '*.pwn' \\) | grep -q .; then
-            echo "No .amx or .pwn files found in gamemodes/"
-            exit 1
-          fi
+          test -f gamemodes/IndonesiaRoleplay.amx
+          test -s gamemodes/IndonesiaRoleplay.amx
+          echo "Validated gamemodes/IndonesiaRoleplay.amx"
 
-      - name: Upload gamemodes folder to Lemehost
+      - name: Upload compiled AMX only
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
         with:
           server: ${{ secrets.LEMEHOST_SFTP_HOST }}
@@ -40,7 +39,7 @@ jobs:
           username: ${{ secrets.LEMEHOST_SFTP_USERNAME }}
           password: ${{ secrets.LEMEHOST_SFTP_PASSWORD }}
           sftp_only: true
-          local_path: "./gamemodes/*"
+          local_path: "./gamemodes/IndonesiaRoleplay.amx"
           remote_path: "/gamemodes/"
           delete_remote_files: false
           sftpArgs: "-o ConnectTimeout=15"
