@@ -15,12 +15,16 @@
 #define DIALOG_LOGIN (1001)
 #define MAX_ACCOUNT_PASSWORD (64)
 #define ACCOUNT_HASH_LENGTH (BCRYPT_HASH_LENGTH)
+#define DB_OPERATION_NONE (0)
+#define DB_OPERATION_ACCOUNT_CHECK (1)
+#define DB_OPERATION_ACCOUNT_REGISTER (2)
 
 new MySQL:g_SQL = MYSQL_INVALID_HANDLE;
 new bool:g_LoggedIn[MAX_PLAYERS];
 new bool:g_AuthPending[MAX_PLAYERS];
 new bool:g_DatabasePending[MAX_PLAYERS];
 new bool:g_DatabaseFailed[MAX_PLAYERS];
+new g_DatabaseOperation[MAX_PLAYERS];
 new g_LoginAttempts[MAX_PLAYERS];
 new g_SessionToken[MAX_PLAYERS];
 new g_AccountName[MAX_PLAYERS][MAX_PLAYER_NAME];
@@ -87,6 +91,7 @@ public OnPlayerConnect(playerid)
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = true;
     g_DatabaseFailed[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
     g_LoginAttempts[playerid] = 0;
     g_AccountName[playerid][0] = EOS;
     g_StoredHash[playerid][0] = EOS;
@@ -116,6 +121,7 @@ public OnPlayerDisconnect(playerid, reason)
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = false;
     g_DatabaseFailed[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
     g_StoredHash[playerid][0] = EOS;
     return 1;
 }
@@ -125,6 +131,7 @@ public OnAccountCheck(playerid, sessionToken)
     if (!IsCurrentSession(playerid, sessionToken)) return 1;
     if (g_DatabaseFailed[playerid]) return 1;
     g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
 
     if (cache_num_rows() > 0)
     {
@@ -162,13 +169,18 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
         return 1;
     }
 
+    new failedOperation = (strcmp(callback, "OnAccountCheck", true) == 0)
+        ? DB_OPERATION_ACCOUNT_CHECK : DB_OPERATION_ACCOUNT_REGISTER;
+
     printf("[IndonesiaRoleplay] Authentication query failed (error %d).", errorid);
 
     for (new playerid = 0; playerid < MAX_PLAYERS; playerid++)
     {
-        if (IsPlayerConnected(playerid) && g_DatabasePending[playerid])
+        if (IsPlayerConnected(playerid) && g_DatabasePending[playerid] &&
+            g_DatabaseOperation[playerid] == failedOperation)
         {
             g_DatabasePending[playerid] = false;
+            g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
             g_DatabaseFailed[playerid] = true;
             g_AuthPending[playerid] = false;
             SendClientMessage(playerid, 0xE74C3CFF,
@@ -257,7 +269,8 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
         "INSERT INTO accounts (username, password_hash) VALUES ('%e', '%e')",
         g_AccountName[targetid], passwordHash);
     g_DatabasePending[targetid] = true;
-    mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii",
+    g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;
+    mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii", 
         targetid, sessionToken);
     return 1;
 }
@@ -267,6 +280,7 @@ public OnAccountRegistered(playerid, sessionToken)
     if (!IsCurrentSession(playerid, sessionToken)) return 1;
     if (g_DatabaseFailed[playerid]) return 1;
     g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
     g_AuthPending[playerid] = false;
 
     if (cache_affected_rows() > 0)
@@ -277,7 +291,8 @@ public OnAccountRegistered(playerid, sessionToken)
             "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
             g_AccountName[playerid]);
         g_DatabasePending[playerid] = true;
-        mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
+        g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
+        mysql_tquery(g_SQL, query, "OnAccountCheck", "ii", 
             playerid, sessionToken);
     }
     else
