@@ -19,6 +19,8 @@
 new MySQL:g_SQL = MYSQL_INVALID_HANDLE;
 new bool:g_LoggedIn[MAX_PLAYERS];
 new bool:g_AuthPending[MAX_PLAYERS];
+new bool:g_DatabasePending[MAX_PLAYERS];
+new bool:g_DatabaseFailed[MAX_PLAYERS];
 new g_LoginAttempts[MAX_PLAYERS];
 new g_SessionToken[MAX_PLAYERS];
 new g_AccountName[MAX_PLAYERS][MAX_PLAYER_NAME];
@@ -28,6 +30,7 @@ forward OnAccountCheck(playerid, sessionToken);
 forward OnAccountRegistered(playerid, sessionToken);
 forward OnPasswordHashed(playerid, hashid, targetid, sessionToken);
 forward OnPasswordVerified(playerid, bool:success, targetid, sessionToken);
+forward OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle);
 
 stock bool:IsCurrentSession(playerid, sessionToken)
 {
@@ -82,6 +85,8 @@ public OnPlayerConnect(playerid)
     g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
     g_AuthPending[playerid] = false;
+    g_DatabasePending[playerid] = true;
+    g_DatabaseFailed[playerid] = false;
     g_LoginAttempts[playerid] = 0;
     g_AccountName[playerid][0] = EOS;
     g_StoredHash[playerid][0] = EOS;
@@ -109,6 +114,8 @@ public OnPlayerDisconnect(playerid, reason)
     g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
     g_AuthPending[playerid] = false;
+    g_DatabasePending[playerid] = false;
+    g_DatabaseFailed[playerid] = false;
     g_StoredHash[playerid][0] = EOS;
     return 1;
 }
@@ -116,6 +123,8 @@ public OnPlayerDisconnect(playerid, reason)
 public OnAccountCheck(playerid, sessionToken)
 {
     if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (g_DatabaseFailed[playerid]) return 1;
+    g_DatabasePending[playerid] = false;
 
     if (cache_num_rows() > 0)
     {
@@ -131,6 +140,41 @@ public OnAccountCheck(playerid, sessionToken)
     else
     {
         ShowRegisterDialog(playerid);
+    }
+    return 1;
+}
+
+
+/*
+ * BlueG MySQL R41-4 calls OnQueryError when an asynchronous query fails.
+ * Authentication must fail closed: never interpret a failed SELECT as a
+ * missing account and offer registration.
+ */
+public OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle)
+{
+    #pragma unused error, query, handle
+
+    // Ignore failures from unrelated database features; only auth callbacks
+    // may invalidate pending authentication sessions.
+    if (strcmp(callback, "OnAccountCheck", true) != 0 &&
+        strcmp(callback, "OnAccountRegistered", true) != 0)
+    {
+        return 1;
+    }
+
+    printf("[IndonesiaRoleplay] Authentication query failed (error %d).", errorid);
+
+    for (new playerid = 0; playerid < MAX_PLAYERS; playerid++)
+    {
+        if (IsPlayerConnected(playerid) && g_DatabasePending[playerid])
+        {
+            g_DatabasePending[playerid] = false;
+            g_DatabaseFailed[playerid] = true;
+            g_AuthPending[playerid] = false;
+            SendClientMessage(playerid, 0xE74C3CFF,
+                "Layanan akun mengalami gangguan database. Silakan coba lagi nanti.");
+            Kick(playerid);
+        }
     }
     return 1;
 }
@@ -212,6 +256,7 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
     mysql_format(g_SQL, query, sizeof query,
         "INSERT INTO accounts (username, password_hash) VALUES ('%e', '%e')",
         g_AccountName[targetid], passwordHash);
+    g_DatabasePending[targetid] = true;
     mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii",
         targetid, sessionToken);
     return 1;
@@ -220,6 +265,8 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
 public OnAccountRegistered(playerid, sessionToken)
 {
     if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (g_DatabaseFailed[playerid]) return 1;
+    g_DatabasePending[playerid] = false;
     g_AuthPending[playerid] = false;
 
     if (cache_affected_rows() > 0)
@@ -229,6 +276,7 @@ public OnAccountRegistered(playerid, sessionToken)
         mysql_format(g_SQL, query, sizeof query,
             "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
             g_AccountName[playerid]);
+        g_DatabasePending[playerid] = true;
         mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
             playerid, sessionToken);
     }
