@@ -87,6 +87,8 @@ jobs:
     needs: build
     if: ${{ inputs.confirm_upload == true }}
     runs-on: ubuntu-latest
+    environment:
+      name: production
     steps:
       - name: Download compiled production candidate
         uses: actions/download-artifact@v4
@@ -112,7 +114,7 @@ jobs:
           echo "Candidate and SFTP secrets validated; credentials remain hidden."
 
       - name: Upload only IndonesiaRoleplay.amx
-        uses: wlixcc/SFTP-Deploy-Action@v1.2.6
+        uses: wlixcc/SFTP-Deploy-Action@a5ccb9c6211a94cc59404f0fdb2a9936a6dfee64 # v1.2.6
         with:
           server: ${{ secrets.LEMEHOST_SFTP_HOST }}
           port: ${{ secrets.LEMEHOST_SFTP_PORT }}
