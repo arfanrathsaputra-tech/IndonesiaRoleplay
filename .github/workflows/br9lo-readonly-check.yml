@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - ".github/workflows/br9lo-readonly-check.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
