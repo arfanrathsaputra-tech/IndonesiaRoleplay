@@ -39,7 +39,6 @@ grep -q 'actions/upload-artifact@v4' .github/workflows/build-staging.yml || fail
 ! grep -Eiq 'ftp-action|sftp|scp |rsync .*@|/api/client/servers/.*/power' .github/workflows/build-staging.yml || fail "deployment or server-control command found in compile workflow"
 pass "CI remains compile-and-artifact only; no server deployment/control command found"
 
-printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
 
 # Authentication async-failure and stale-session regression guardrails.
 grep -Fq 'forward OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle);' "$source_file" || fail "BlueG R41-4 async query error callback declaration missing"
@@ -58,3 +57,5 @@ for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 A
   grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
 done
 pass "all 14 authentication runtime scenarios are documented"
+
+printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
