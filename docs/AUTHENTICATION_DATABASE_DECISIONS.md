@@ -46,8 +46,7 @@ No production database credentials, plugin binaries, or server configuration hav
 
 The authentication path now tracks database-pending operations separately from BCrypt work.
 BlueG MySQL R41-4 exposes the global `OnQueryError(errorid, error[], callback[], query[], MySQL:handle)`
-callback for failed threaded queries. The handler logs only the numeric error code (not SQL text),
-marks pending authentication requests failed, and disconnects affected sessions. This is
+callback for failed threaded queries. The handler first filters for the `OnAccountCheck` and `OnAccountRegistered` callbacks, then logs only the numeric error code (not SQL text), marks pending authentication requests failed, and disconnects affected sessions. Failures from unrelated database callbacks are ignored. This is
 intentionally fail-closed: a failed account lookup must never be treated as an absent account
 and shown a registration dialog.
 
