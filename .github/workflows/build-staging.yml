@@ -8,6 +8,7 @@ on:
       - "gamemodes/**"
       - "database/**"
       - "includes/**"
+      - "tools/**"
       - ".github/workflows/build-staging.yml"
   workflow_dispatch:
 
@@ -76,8 +77,8 @@ jobs:
         run: |
           set -euo pipefail
           bash -n tools/termux-check.sh
-          grep -q 'password_hash VARCHAR(255)' database/indonesiaroleplay.sql
-          ! grep -q 'SHA256_PassHash' gamemodes/IndonesiaRoleplay.pwn
+          bash -n tools/validate-staging.sh
+          bash tools/validate-staging.sh
 
       - name: Compile gamemode
         shell: bash
