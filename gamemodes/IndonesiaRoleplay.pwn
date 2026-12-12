@@ -1,6 +1,8 @@
 /*
  * IndonesiaRoleplay - open.mp gamemode foundation.
- * Requires open.mp include and BlueG MySQL R41-4 compatible plugin/include.
+ * Requires the open.mp include and BlueG MySQL R41-4 include/plugin.
+ * mysql_connect_file() reads mysql.ini from the server root, not scriptfiles/.
+ * This is a development scaffold, not production-ready authentication.
  * Keep real database credentials out of GitHub.
  */
 #include <open.mp>
