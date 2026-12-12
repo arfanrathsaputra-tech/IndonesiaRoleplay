@@ -1,0 +1,9 @@
+; IndonesiaRoleplay MySQL connection template
+; Copy this file to the SERVER ROOT as mysql.ini (same level as config.json).
+; Replace placeholders in the server panel or SFTP client.
+; Never commit the real mysql.ini or database password to GitHub.
+
+hostname = DATABASE_HOST
+username = DATABASE_USERNAME
+password = CHANGE_ME
+database = DATABASE_NAME
