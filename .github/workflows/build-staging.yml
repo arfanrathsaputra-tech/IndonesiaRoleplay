@@ -1,6 +1,15 @@
-name: Build IndonesiaRoleplay (staging only)
+name: Build IndonesiaRoleplay (staging and PR validation)
 
 on:
+  pull_request:
+    branches:
+      - staging
+    paths:
+      - "gamemodes/**"
+      - "database/**"
+      - "includes/**"
+      - "tools/**"
+      - ".github/workflows/build-staging.yml"
   push:
     branches:
       - staging
@@ -24,7 +33,7 @@ jobs:
     name: Compile Pawn source without deployment
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout staging branch
+      - name: Checkout proposed staging changes
         uses: actions/checkout@v4
 
       - name: Install pinned official open.mp Pawn compiler
