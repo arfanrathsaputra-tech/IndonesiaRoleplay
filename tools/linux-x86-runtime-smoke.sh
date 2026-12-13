@@ -67,7 +67,7 @@ cp "$LOG_CORE" "$SERVER_DIR/log-core.so"
 cp gamemodes/IndonesiaRoleplay.amx "$SERVER_DIR/gamemodes/IndonesiaRoleplay.amx"
 
 file "$SERVER_BIN" "$PLUGIN_DIR/samp_bcrypt.so" "$PLUGIN_DIR/mysql.so"
-for elf in "$SERVER_BIN" "$PLUGIN_DIR/samp_bcrypt.so" "$PLUGIN_DIR/mysql_static.so"; do
+for elf in "$SERVER_BIN" "$PLUGIN_DIR/samp_bcrypt.so" "$PLUGIN_DIR/mysql.so"; do
   readelf -h "$elf" | grep -Eq 'Class:[[:space:]]+ELF32'
   readelf -h "$elf" | grep -Eq 'Machine:[[:space:]]+Intel 80386'
 done
