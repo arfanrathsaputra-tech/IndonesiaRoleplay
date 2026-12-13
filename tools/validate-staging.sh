@@ -93,6 +93,11 @@ grep -Fq "VERIFY_IDENTITY" docs/OMP_MYSQL_COMPONENT_EVALUATION.md || fail "TLS i
 grep -Fq "SHA-256" docs/OMP_MYSQL_COMPONENT_EVALUATION.md || fail "component archive integrity gate missing"
 grep -Fq "Do not migrate now" docs/OMP_MYSQL_COMPONENT_EVALUATION.md || fail "component evaluation must not authorize migration"
 pass "open.mp MySQL component evaluation and migration safety gates present"
+test -s docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "MySQL R42 open.mp compatibility audit missing"
+grep -Fq "2920b9dd4d6c64ddbd5c695db03e892b12b4dbc688f5128655027a1a313dc423" docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "R42 Linux release digest missing"
+grep -Fq "not approved for adoption yet" docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "R42 adoption gate missing"
+grep -Fq "ELF class/machine" docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "R42 binary inspection gate missing"
+pass "MySQL R42 compatibility and no-production-migration gates present"
 
 test -s tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper missing"
 bash -n tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper has invalid shell syntax"
