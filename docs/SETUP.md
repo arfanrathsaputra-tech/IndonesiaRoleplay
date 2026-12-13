@@ -63,7 +63,7 @@ Legacy SHA-256 password hashes cannot be converted to BCrypt without the origina
 
 BR9LO's panel is at `https://panel.br9lo.com`. The Termux helper in `tools/br9lo-termux.sh` uses the Pterodactyl Client API. It requires the server identifier and a Client API key with the required file permissions. Read access does not imply upload or power-control access.
 
-The helper supports API identity check, directory listing, file read/download, and upload with an interactive confirmation. Grant only the needed Client API permissions: server read, `file.read`, `file.read-content`, and `file.create`; add `file.update` only if an existing file must be overwritten. It does not need delete, backup-delete, startup-update, or power-control permissions. The helper does not create backups, delete files, edit config, import SQL, change startup commands, or restart the server. Take and verify a hosting backup separately before any upload. An upload command succeeding is not proof that the server can load the uploaded AMX.
+The helper supports API identity check, directory listing, file read/download, and upload with an interactive confirmation. Grant only the needed Client API permissions: server read, `file.read` and `file.create`; add `file.update` only if an existing file must be overwritten. It does not need delete, backup-delete, startup-update, or power-control permissions. The helper does not create backups, delete files, edit config, import SQL, change startup commands, or restart the server. Take and verify a hosting backup separately before any upload. An upload command succeeding is not proof that the server can load the uploaded AMX.
 
 ## Security
 
