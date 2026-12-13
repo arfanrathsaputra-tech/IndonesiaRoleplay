@@ -17,8 +17,33 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 case "$archive" in
-  *.tar.gz|*.tgz) tar -tzf "$archive" >/dev/null; tar -xzf "$archive" -C "$tmp" ;;
-  *.zip) unzip -t "$archive" >/dev/null; unzip -q "$archive" -d "$tmp" ;;
+  *.tar.gz|*.tgz)
+    listing="$tmp/archive-list.txt"
+    tar -tzf "$archive" > "$listing"
+    while IFS= read -r entry; do
+      case "$entry" in
+        /*|..|../*|*/../*|*/..)
+          echo "FAIL: unsafe archive path: $entry" >&2
+          exit 1
+          ;;
+      esac
+    done < "$listing"
+    tar --no-same-owner --no-same-permissions -xzf "$archive" -C "$tmp"
+    ;;
+  *.zip)
+    listing="$tmp/archive-list.txt"
+    unzip -t "$archive" >/dev/null
+    unzip -Z1 "$archive" > "$listing"
+    while IFS= read -r entry; do
+      case "$entry" in
+        /*|..|../*|*/../*|*/..)
+          echo "FAIL: unsafe archive path: $entry" >&2
+          exit 1
+          ;;
+      esac
+    done < "$listing"
+    unzip -q "$archive" -d "$tmp"
+    ;;
   *) echo "FAIL: unsupported archive extension (expected .tar.gz, .tgz, or .zip)" >&2; exit 1 ;;
 esac
 
