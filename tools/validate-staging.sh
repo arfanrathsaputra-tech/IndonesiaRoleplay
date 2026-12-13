@@ -23,6 +23,13 @@ grep -q 'g_SessionToken' "$source_file" || fail "async session-token guard missi
 grep -Fq 'if (!g_LoggedIn[playerid])' "$source_file" || fail "unauthenticated command gate missing"
 ! grep -q 'SHA256_PassHash' "$source_file" || fail "deprecated SHA-256 password API remains"
 pass "authentication source guardrails present"
+grep -Fq 'stock FailBcryptSession(playerid)' "$source_file" || fail "BCrypt failure handler missing"
+grep -Fq 'stock StartBcryptOperation(playerid, operation)' "$source_file" || fail "BCrypt timeout scheduling missing"
+grep -Fq 'public OnBcryptTimeout(playerid, sessionToken, operation)' "$source_file" || fail "BCrypt timeout callback missing"
+grep -Fq 'FinishBcryptOperation(targetid, BCRYPT_OPERATION_HASH)' "$source_file" || fail "late hash callback is not guarded"
+grep -Fq 'FinishBcryptOperation(targetid, BCRYPT_OPERATION_VERIFY)' "$source_file" || fail "late verify callback is not guarded"
+grep -Fq 'if (!bcrypt_hash(playerid,' "$source_file" || fail "bcrypt_hash dispatch result is unchecked"
+grep -Fq 'if (!bcrypt_verify(playerid,' "$source_file" || fail "bcrypt_verify dispatch result is unchecked"
 
 grep -Fqi 'password_hash VARCHAR(255)' "$schema_file" || fail "fresh schema must store full encoded BCrypt hashes"
 grep -q 'UNIQUE KEY uq_accounts_username' "$schema_file" || fail "username uniqueness constraint missing"
@@ -64,10 +71,10 @@ grep -Fq "ssl_enable" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "databas
 grep -Fq "ssl_ca_file" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must document CA configuration"
 grep -Fq "no database TLS handshake has been tested" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must disclose missing runtime evidence"
 grep -Fq "AUTH-14 remains blocked" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must block unverified database TLS"
-for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14; do
+for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14 AUTH-15 AUTH-16 AUTH-17; do
   grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
 done
-pass "all 14 authentication runtime scenarios are documented"
+pass "all 17 authentication runtime scenarios are documented"
 
 test -s tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper missing"
 bash -n tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper has invalid shell syntax"

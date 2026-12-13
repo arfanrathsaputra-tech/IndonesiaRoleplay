@@ -18,6 +18,8 @@
 #define DB_OPERATION_NONE (0)
 #define DB_OPERATION_ACCOUNT_CHECK (1)
 #define DB_OPERATION_ACCOUNT_REGISTER (2)
+#define BCRYPT_OPERATION_HASH (1)
+#define BCRYPT_OPERATION_VERIFY (2)
 
 new MySQL:g_SQL = MYSQL_INVALID_HANDLE;
 new bool:g_LoggedIn[MAX_PLAYERS];
@@ -25,6 +27,7 @@ new bool:g_AuthPending[MAX_PLAYERS];
 new bool:g_DatabasePending[MAX_PLAYERS];
 new bool:g_DatabaseFailed[MAX_PLAYERS];
 new g_DatabaseOperation[MAX_PLAYERS];
+new g_BcryptOperation[MAX_PLAYERS];
 new g_LoginAttempts[MAX_PLAYERS];
 new g_SessionToken[MAX_PLAYERS];
 new g_AccountName[MAX_PLAYERS][MAX_PLAYER_NAME];
@@ -35,6 +38,7 @@ forward OnAccountRegistered(playerid, sessionToken);
 forward OnPasswordHashed(playerid, hashid, targetid, sessionToken);
 forward OnPasswordVerified(playerid, bool:success, targetid, sessionToken);
 forward OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle);
+forward OnBcryptTimeout(playerid, sessionToken, operation);
 
 stock bool:IsCurrentSession(playerid, sessionToken)
 {
@@ -52,6 +56,35 @@ stock FailDatabaseSession(playerid)
     SendClientMessage(playerid, 0xE74C3CFF,
         "Layanan akun mengalami gangguan database. Silakan coba lagi nanti.");
     Kick(playerid);
+    return 1;
+}
+
+stock FailBcryptSession(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return 0;
+    g_AuthPending[playerid] = false;
+    g_BcryptOperation[playerid] = 0;
+    SendClientMessage(playerid, 0xE74C3CFF, "Layanan keamanan akun mengalami gangguan.");
+    Kick(playerid);
+    return 1;
+}
+
+stock StartBcryptOperation(playerid, operation)
+{
+    g_BcryptOperation[playerid] = operation;
+    if (!SetTimerEx("OnBcryptTimeout", 30000, false, "iii", playerid, g_SessionToken[playerid], operation))
+    {
+        FailBcryptSession(playerid);
+        return 0;
+    }
+    return 1;
+}
+
+stock FinishBcryptOperation(playerid, operation)
+{
+    if (g_BcryptOperation[playerid] != operation) return 0;
+    g_BcryptOperation[playerid] = 0;
+    g_AuthPending[playerid] = false;
     return 1;
 }
 
@@ -98,6 +131,17 @@ public OnGameModeExit()
     return 1;
 }
 
+public OnBcryptTimeout(playerid, sessionToken, operation)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_AuthPending[playerid] || g_BcryptOperation[playerid] != operation) return 1;
+    g_AuthPending[playerid] = false;
+    g_BcryptOperation[playerid] = 0;
+    SendClientMessage(playerid, 0xE74C3CFF, "Proses keamanan akun melewati batas waktu.");
+    Kick(playerid);
+    return 1;
+}
+
 public OnPlayerConnect(playerid)
 {
     g_SessionToken[playerid]++;
@@ -106,6 +150,7 @@ public OnPlayerConnect(playerid)
     g_DatabasePending[playerid] = true;
     g_DatabaseFailed[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
+    g_BcryptOperation[playerid] = 0;
     g_LoginAttempts[playerid] = 0;
     g_AccountName[playerid][0] = EOS;
     g_StoredHash[playerid][0] = EOS;
@@ -140,6 +185,7 @@ public OnPlayerDisconnect(playerid, reason)
     g_DatabasePending[playerid] = false;
     g_DatabaseFailed[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    g_BcryptOperation[playerid] = 0;
     g_StoredHash[playerid][0] = EOS;
     return 1;
 }
@@ -253,8 +299,9 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
             return 1;
         }
         g_AuthPending[playerid] = true;
-        bcrypt_hash(playerid, "OnPasswordHashed", inputtext, BCRYPT_COST,
-            "ii", playerid, g_SessionToken[playerid]);
+        if (!StartBcryptOperation(playerid, BCRYPT_OPERATION_HASH)) return 1;
+        if (!bcrypt_hash(playerid, "OnPasswordHashed", inputtext, BCRYPT_COST,
+            "ii", playerid, g_SessionToken[playerid])) FailBcryptSession(playerid);
         return 1;
     }
 
@@ -264,14 +311,16 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
         return 1;
     }
     g_AuthPending[playerid] = true;
-    bcrypt_verify(playerid, "OnPasswordVerified", inputtext,
-        g_StoredHash[playerid], "ii", playerid, g_SessionToken[playerid]);
+    if (!StartBcryptOperation(playerid, BCRYPT_OPERATION_VERIFY)) return 1;
+    if (!bcrypt_verify(playerid, "OnPasswordVerified", inputtext,
+        g_StoredHash[playerid], "ii", playerid, g_SessionToken[playerid])) FailBcryptSession(playerid);
     return 1;
 }
 
 public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
 {
     if (!IsCurrentSession(targetid, sessionToken) || playerid != targetid) return 1;
+    if (!FinishBcryptOperation(targetid, BCRYPT_OPERATION_HASH)) return 1;
 
     new passwordHash[ACCOUNT_HASH_LENGTH], query[512];
     bcrypt_get_hash(passwordHash, sizeof passwordHash);
@@ -333,7 +382,7 @@ public OnAccountRegistered(playerid, sessionToken)
 public OnPasswordVerified(playerid, bool:success, targetid, sessionToken)
 {
     if (!IsCurrentSession(targetid, sessionToken) || playerid != targetid) return 1;
-    g_AuthPending[targetid] = false;
+    if (!FinishBcryptOperation(targetid, BCRYPT_OPERATION_VERIFY)) return 1;
 
     if (success)
     {

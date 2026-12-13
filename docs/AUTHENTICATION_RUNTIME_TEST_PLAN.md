@@ -43,6 +43,16 @@ The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the 
 | AUTH-13 | Password hash storage | Encoded BCrypt hash fits VARCHAR(255); plaintext is never stored | Schema inspection without selecting hash values |
 | AUTH-14 | Remote DB transport | TLS certificate verification succeeds; plaintext transport is rejected by policy | DB/server TLS status |
 
+## BCrypt failure and timeout scenarios
+
+| ID | Scenario | Expected result | Evidence to retain |
+|---|---|---|---|
+| AUTH-15 | BCrypt native rejects dispatch immediately | Authentication fails closed; no player remains pending | Client result and redacted server log |
+| AUTH-16 | BCrypt worker does not deliver a callback before the 30-second deadline | Player is disconnected; a callback arriving later cannot authenticate or mutate the session | Controlled plugin test and client result |
+| AUTH-17 | Player disconnects and the player slot is reused while BCrypt is pending | Timeout and late callback from the old session do not affect the new session | Two-client reconnect test |
+
+Implementation note: samp-bcrypt 0.4.2 returns a boolean from the native dispatch path. Its worker logs an internal `hash`/`verify` error without sending a callback. The gamemode therefore checks native dispatch results and applies a 30-second fail-closed timeout. This timeout is a defensive bound, not proof that the plugin worker completed successfully; verify it against the exact runtime binary under load.
+
 ## Known implementation limitations to test explicitly
 
 - `OnQueryError` receives error ID, error text, callback name, query text, and MySQL handle, but not the custom player ID/session token passed to the query callback. The handler now tracks whether each pending session is performing an account SELECT or registration INSERT, and rejects only sessions pending the operation type named by the failed callback. If multiple players have the same operation pending, the callback still cannot identify which individual request failed; all same-operation pending sessions may be rejected. This is narrower than the previous global-pending behavior, but it is not per-request isolation and requires AUTH-10 runtime verification.
