@@ -81,6 +81,19 @@ jobs:
           git clone --depth 1 --branch 0.4.2 https://github.com/Sreyas-Sreelal/samp-bcrypt.git /tmp/samp-bcrypt
           test -s /tmp/samp-bcrypt/include/samp_bcrypt.inc
 
+      - name: Inspect official BlueG MySQL R41-4 Linux archives (no execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/mysql-r41-4-audit
+          base="https://github.com/pBlueG/SA-MP-MySQL/releases/download/R41-4"
+          curl --fail --location --retry 3 "$base/mysql-R41-4-Debian-static.tar.gz" -o /tmp/mysql-r41-4-audit/mysql-R41-4-Debian-static.tar.gz
+          curl --fail --location --retry 3 "$base/mysql-R41-4-Debian.tar.gz" -o /tmp/mysql-r41-4-audit/mysql-R41-4-Debian.tar.gz
+          echo "Upstream release metadata publishes no SHA-256 digest for these archives; recording downloaded digests for this run:"
+          sha256sum /tmp/mysql-r41-4-audit/*.tar.gz
+          bash tools/inspect-mysql-r41-4.sh /tmp/mysql-r41-4-audit/mysql-R41-4-Debian-static.tar.gz
+          bash tools/inspect-mysql-r41-4.sh /tmp/mysql-r41-4-audit/mysql-R41-4-Debian.tar.gz
+
       - name: Validate repository helper and authentication schema
         shell: bash
         run: |
