@@ -168,3 +168,25 @@ The open.mp server implementation dispatches its dialog response event to Pawn's
 CI run [#49089673131](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49089673131) passed both jobs. The compile job passed repository/static validation, **15 Python IPC codec tests**, **7 Lua 5.1 IPC codec tests**, Pawn compilation, disposable probe compilation, AMX verification, and build-artifact upload. The Linux x86 job started open.mp with the pinned plugins and passed the disposable MariaDB R41-4 asynchronous `SELECT 1` probe, then cleaned up the temporary environment.
 
 These are CI and local IPC framing checks only. No headless client was connected; the test dialog fixture was compiled but no client answered it. The run does not establish RakNet client compatibility, CP1251 round-trip fidelity, BCrypt callback behavior, or any AUTH-01..AUTH-19 result. PR #36 remains a draft and is not merged.
+
+
+## IRP1 file-queue transport prototype (2026-12-13)
+
+A separate development branch adds `tools/headless_remote_transport.py`, a
+single-flight Python adapter for the existing two-file `rcq`/`rcr` shared
+queue shape. It writes atomic IRP1 request frames, serializes requests within
+one transport instance, validates response framing, requires an exact request
+ID match, ignores stale/unrelated responses, and removes only its own pending
+request on timeout. Four Python tests use temporary directories and a
+simulated local peer to exercise delimiter/empty/Unicode preservation, error
+responses, stale response correlation, and timeout cleanup.
+
+This is a transport-layer prototype, not an integration with Candidate A.
+Candidate A's upstream Luau script still uses the legacy pipe parser and
+response encoder. The adapter must not be used against that unmodified script:
+both sides must be switched to IRP1 together. The prototype also does not
+convert UTF-8 into SA-MP wire encoding, does not implement RakNet/RPC, and
+does not prove that `sampSendDialogResponse` reaches Pawn. A local response
+must still be correlated with the disposable server's
+`DIALOG_PROBE_RESPONSE_RECEIVED` callback marker. No client was connected and
+no server endpoint was accessed during this work.
