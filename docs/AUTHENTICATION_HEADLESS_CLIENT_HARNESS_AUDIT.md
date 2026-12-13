@@ -8,7 +8,7 @@ Last reviewed: 2026-12-13
 
 AUTH-01 through AUTH-19 exercise real player callbacks and dialogs. A useful harness must connect as a protocol-compatible client, receive the server's dialog, send a dialog response through the network protocol, and let the test assert the server-side result. A unit test that calls Pawn callbacks directly is not equivalent to a client round-trip.
 
-The open.mp `OnDialogResponse` callback is invoked when a player responds to a dialog created by `ShowPlayerDialog`. The client must therefore submit a real dialog-response message; merely observing the dialog or creating an NPC does not satisfy this requirement.
+The open.mp `OnDialogResponse` callback is invoked when a player responds to a dialog created by `ShowPlayerDialog`. The client must therefore submit a real dialog-response message; merely observing the dialog or creating an NPC does not satisfy this requirement. A separate disposable fixture, `tests/pawn/dialog-roundtrip-probe.pwn`, is included and compiled by CI. It displays a password-style dialog and emits only a redacted callback marker plus input length; it never stores or logs the submitted value. This fixture verifies the client protocol path when run manually, but compilation alone is not a live round-trip test.
 
 ## Candidate A: mcponmysamp
 
