@@ -8,7 +8,7 @@ Install the inspection tools:
 
 ```sh
 pkg update
-pkg install bash curl coreutils tar unzip file binutils findutils gawk
+pkg install bash curl coreutils tar unzip file binutils findutils gawk grep
 ```
 
 Download the script from the isolated development branch after it is merged, or fetch it directly from that branch:
