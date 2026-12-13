@@ -27,26 +27,29 @@ Relevant implementation reviewed:
 
 Assessment: best current prototype candidate because the inspected code contains both dialog observation and an explicit client-side dialog-response call. It is not yet approved as a CI dependency or proven compatible with the pinned open.mp v1.6.7.3218 server and the exact RakClient executable available to this project.
 
+Important input-fidelity limitation: the inspected bridge serializes commands as pipe-delimited text, and the Luau parser splits each command with a pattern that treats every pipe as a field separator. The dialog input is passed through this queue without escaping. A password containing `|` will therefore not be delivered faithfully. The response channel also uses the same delimiter, so dialog text containing `|` may be parsed incorrectly. Until this protocol is escaped or replaced with length-prefixed/structured encoding and tested, this candidate must not be used for password-character fidelity tests; do not silently exclude such cases from the auth acceptance matrix.
+
 ## Candidate B: samp-rakdriver
 
 Upstream: https://github.com/stackvoided/samp-rakdriver
 
 License: Apache-2.0. Its README describes a C++ headless SA-MP client, RakNet transport, dialog parsing, and dialog-response RPC support. It also describes a Version 4057 handshake. The README is a project description, not evidence that the current source builds or interoperates with our pinned open.mp runtime.
 
-Assessment: useful secondary protocol implementation to inspect. Do not adopt until the exact commit is built, the handshake and dialog response are verified against the pinned server, and its dependency/build footprint is documented.
+Assessment: useful secondary protocol implementation to inspect. Do not adopt until the exact commit is built, the handshake and dialog response are verified against the pinned server, and its dependency/build footprint is documented. Its own README describes the handshake as SA-MP 0.3.7 Version 4057; compatibility with our selected open.mp release remains an empirical gate.
 
 ## Required proof before selecting a harness
 
 1. Pin the upstream source revision and record the license and dependency versions.
 2. Build or obtain the client executable from its documented source; do not download unverified prebuilt binaries into CI.
-3. Start only a disposable Linux x86 open.mp instance with a dedicated throwaway MariaDB schema and no production secrets.
-4. Connect one client and prove the complete round-trip: server sends the registration/login dialog, client receives it, client submits a response, Pawn `OnDialogResponse` records a test-only marker, and the client receives the expected server outcome.
-5. Prove the marker is correlated to that test client/session. Do not treat a local client-side "ok" acknowledgement as proof of server execution.
-6. Start two independent client processes with separate working directories and shared-control directories. Verify unique nicknames, distinct server player IDs, and independent dialog responses.
-7. Exercise concurrent same-account registration and a controlled query failure. Assert both server-side outcomes and database row counts using the disposable schema.
-8. Exercise disconnect/reconnect and player-slot reuse with deliberately delayed database callbacks. Confirm a late callback cannot change the new session.
-9. Ensure test output never includes password text, BCrypt hashes, connection strings, or full SQL statements.
-10. Stop and clean up the disposable server, clients, and database even when an assertion fails.
+3. Before using real password cases, fix or formally constrain the pipe-delimited control protocol and add tests for `|`, empty strings, Unicode, and length boundaries. Do not claim password-input fidelity while delimiter characters are lossy.
+4. Start only a disposable Linux x86 open.mp instance with a dedicated throwaway MariaDB schema and no production secrets.
+5. Connect one client and prove the complete round-trip: server sends the registration/login dialog, client receives it, client submits a response, Pawn `OnDialogResponse` records a test-only marker, and the client receives the expected server outcome.
+6. Prove the marker is correlated to that test client/session. Do not treat a local client-side "ok" acknowledgement as proof of server execution.
+7. Start two independent client processes with separate working directories and shared-control directories. Verify unique nicknames, distinct server player IDs, and independent dialog responses.
+8. Exercise concurrent same-account registration and a controlled query failure. Assert both server-side outcomes and database row counts using the disposable schema.
+9. Exercise disconnect/reconnect and player-slot reuse with deliberately delayed database callbacks. Confirm a late callback cannot change the new session.
+10. Ensure test output never includes password text, BCrypt hashes, connection strings, or full SQL statements.
+11. Stop and clean up the disposable server, clients, and database even when an assertion fails.
 
 ## Test harness coverage mapping
 
