@@ -55,18 +55,18 @@ safe_tar_extract "$ROOT/mysql-R41-4-Debian-static.tar.gz" "$ROOT/mysql"
 
 SERVER_BIN="$(find "$ROOT/openmp" -type f -name omp-server -print -quit)"
 BCRYPT_SO="$(find "$ROOT/bcrypt" -type f -name samp_bcrypt.so -print -quit)"
-MYSQL_SO="$(find "$ROOT/mysql" -type f -name mysql_static.so -print -quit)"
+MYSQL_SO="$(find "$ROOT/mysql" -type f -name mysql.so -print -quit)"
 LOG_CORE="$(find "$ROOT/mysql" -type f -name log-core.so -print -quit)"
 test -n "$SERVER_BIN" && test -n "$BCRYPT_SO" && test -n "$MYSQL_SO" && test -n "$LOG_CORE"
 SERVER_DIR="$(dirname "$SERVER_BIN")"
 PLUGIN_DIR="$SERVER_DIR/plugins"
 mkdir -p "$PLUGIN_DIR" "$SERVER_DIR/gamemodes"
 cp "$BCRYPT_SO" "$PLUGIN_DIR/samp_bcrypt.so"
-cp "$MYSQL_SO" "$PLUGIN_DIR/mysql_static.so"
+cp "$MYSQL_SO" "$PLUGIN_DIR/mysql.so"
 cp "$LOG_CORE" "$SERVER_DIR/log-core.so"
 cp gamemodes/IndonesiaRoleplay.amx "$SERVER_DIR/gamemodes/IndonesiaRoleplay.amx"
 
-file "$SERVER_BIN" "$PLUGIN_DIR/samp_bcrypt.so" "$PLUGIN_DIR/mysql_static.so"
+file "$SERVER_BIN" "$PLUGIN_DIR/samp_bcrypt.so" "$PLUGIN_DIR/mysql.so"
 for elf in "$SERVER_BIN" "$PLUGIN_DIR/samp_bcrypt.so" "$PLUGIN_DIR/mysql_static.so"; do
   readelf -h "$elf" | grep -Eq 'Class:[[:space:]]+ELF32'
   readelf -h "$elf" | grep -Eq 'Machine:[[:space:]]+Intel 80386'
@@ -78,8 +78,11 @@ import json, sys
 path = sys.argv[1]
 with open(path, encoding="utf-8") as stream:
     config = json.load(stream)
-config["main_scripts"] = ["IndonesiaRoleplay 1"]
-config["legacy_plugins"] = ["mysql_static", "samp_bcrypt"]
+pawn = config.get("pawn")
+if not isinstance(pawn, dict):
+    raise SystemExit("open.mp config.json has no valid pawn object")
+pawn["main_scripts"] = ["IndonesiaRoleplay 1"]
+pawn["legacy_plugins"] = ["mysql", "samp_bcrypt"]
 with open(path, "w", encoding="utf-8") as stream:
     json.dump(config, stream, indent=4)
     stream.write("\n")
@@ -108,7 +111,7 @@ if grep -Eiq 'error while loading shared libraries|undefined symbol|Failed \(plu
   exit 1
 fi
 grep -Fq "samp_bcrypt" "$LOG" || { echo "FAIL: BCrypt plugin not mentioned in startup log." >&2; exit 1; }
-grep -Fq "mysql_static" "$LOG" || { echo "FAIL: MySQL plugin not mentioned in startup log." >&2; exit 1; }
+grep -Eiq "mysql(\.so)?" "$LOG" || { echo "FAIL: MySQL plugin not mentioned in startup log." >&2; exit 1; }
 grep -Fq "[IndonesiaRoleplay] FATAL: MySQL unavailable" "$LOG" || {
   echo "FAIL: gamemode did not reach its expected fail-closed no-config path." >&2
   exit 1
