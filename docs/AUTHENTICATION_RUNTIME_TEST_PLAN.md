@@ -1,6 +1,6 @@
 # Authentication runtime verification plan
 
-Status: authentication scenarios AUTH-01 through AUTH-19 remain planned and unpassed. Linux x86 plugin startup and MySQL R41-4 disposable-database connectivity are verified by the PR #34 CI run; those probes do not execute authentication scenarios.
+Status: authentication scenarios AUTH-01 through AUTH-19 remain planned and unpassed. Linux x86 plugin startup and MySQL R41-4 disposable-database connectivity are verified by PR #35 CI run #49088068419; those probes do not execute authentication scenarios. The new IPC reference-codec unit tests are a separate local-framing check, not player or dialog runtime tests.
 Last reviewed: 2026-12-13
 
 Registration success is reported only after the follow-up account SELECT returns the newly stored hash. The authentication-pending flag remains set across the INSERT and readback so repeated dialog responses cannot dispatch duplicate registrations. An INSERT acknowledgement alone is not presented as completed registration; AUTH-18 verifies fail-closed behavior if the follow-up read fails.
