@@ -130,3 +130,16 @@ Decision remains unchanged: Candidate A is the strongest currently inspected pro
 ## Latest CI status
 
 PR #34 is merged into `staging`. Its post-merge push run [#49087812343](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49087812343) passed both jobs. PR run #49087770812 was cancelled and is superseded by the successful push run. These CI results still do not count as a dialog round-trip or pass any AUTH-01..AUTH-19 scenario.
+
+
+## Candidate B follow-up: RakSAMP-cli source documentation
+
+The current upstream `DOCS.md` was checked again. It documents a Linux client build, `sendDialogResponse(id, button, list, input)`, dialog RPC hooks, and CP1251-to-UTF-8 conversion for Linux UI input. This makes it a useful technical reference for the response API and encoding boundary. It does not change the adoption decision: the inspected repository still has no root `LICENSE` file, and its README exposes flood/spam/lag features that are outside this project's safe test scope. Do not vendor or execute it as a CI dependency without written licensing clearance, a pinned source build, a restricted test-only build, and isolated compatibility proof. See the upstream [scripting documentation](https://github.com/pavetr1337/RakSAMP-cli/blob/master/DOCS.md#dialogs).
+
+## Local IPC framing reference (not a game-protocol implementation)
+
+This repository now contains `tools/headless_protocol.py` and unit tests in `tests/python/test_headless_protocol.py`. The reference format uses a versioned `IRP1` frame, explicit request/response type, request ID, command/status token, explicit field count, and percent-encoded UTF-8 fields. The delimiter parser uses `split("|")` so empty arguments remain represented. It rejects malformed escapes, invalid UTF-8, wrong field counts, invalid tokens, and oversized fields/frames. The tests cover literal pipe characters, empty strings, percent signs, line breaks, Unicode, malformed/truncated frames, and size/count limits.
+
+The reference codec is intentionally only a local IPC contract and testable Python implementation. It is not yet integrated into Candidate A's upstream Python/Luau bridge, does not implement RakNet/RPC framing, and does not prove that a client can answer an open.mp dialog. Any Lua adapter must implement the same frame contract with strict delimiter-preserving parsing. Separately, the client adapter must convert UTF-8 text to the actual SA-MP wire encoding (CP1251 where required) without lossy substitution; unrepresentable characters must be rejected or handled by an explicitly documented test policy. Never log the submitted password.
+
+The CI unit test result is a protocol-codec unit-test gate only. It must not be counted as a dialog round-trip, player authentication result, or pass for AUTH-01..AUTH-19.
