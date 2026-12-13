@@ -54,6 +54,9 @@ grep -Fq 'g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;' "$sour
 pass "async database failure and session-reuse guardrails present"
 
 test -s docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "authentication runtime test plan missing"
+test -s docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS security audit missing"
+grep -Fq "does not currently demonstrate" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must disclose missing TLS evidence"
+grep -Fq "AUTH-14 is blocked" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must block unverified database TLS"
 for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14; do
   grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
 done
