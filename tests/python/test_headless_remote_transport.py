@@ -16,6 +16,11 @@ class FileQueueTransportTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def write_response_atomically(self, frame):
+        temporary = self.directory / "rcr.tmp"
+        temporary.write_text(frame, encoding="ascii")
+        temporary.replace(self.directory / "rcr")
+
     def test_round_trip_preserves_pipe_empty_and_unicode_fields(self):
         transport = FileQueueTransport(self.directory, timeout=1, poll_interval=0.005)
         received = {}
@@ -28,9 +33,8 @@ class FileQueueTransportTests(unittest.TestCase):
                     request = queue.read_text(encoding="ascii")
                     request_id, command, args = decode_request(request)
                     received.update(request_id=request_id, command=command, args=args)
-                    (self.directory / "rcr").write_text(
-                        encode_response(request_id, "ok", ["accepted", ""]),
-                        encoding="ascii",
+                    self.write_response_atomically(
+                        encode_response(request_id, "ok", ["accepted", ""])
                     )
                     return
                 time.sleep(0.005)
@@ -53,9 +57,8 @@ class FileQueueTransportTests(unittest.TestCase):
                 queue = self.directory / "rcq"
                 if queue.exists():
                     request_id, _, _ = decode_request(queue.read_text(encoding="ascii"))
-                    (self.directory / "rcr").write_text(
-                        encode_response(request_id, "err", ["unsupported command"]),
-                        encoding="ascii",
+                    self.write_response_atomically(
+                        encode_response(request_id, "err", ["unsupported command"])
                     )
                     return
                 time.sleep(0.005)
@@ -68,8 +71,8 @@ class FileQueueTransportTests(unittest.TestCase):
 
     def test_ignores_uncorrelated_stale_response(self):
         transport = FileQueueTransport(self.directory, timeout=1, poll_interval=0.005)
-        (self.directory / "rcr").write_text(
-            encode_response("old-request", "ok", ["stale"]), encoding="ascii"
+        self.write_response_atomically(
+            encode_response("old-request", "ok", ["stale"])
         )
 
         def peer():
@@ -78,12 +81,12 @@ class FileQueueTransportTests(unittest.TestCase):
                 queue = self.directory / "rcq"
                 if queue.exists():
                     request_id, _, _ = decode_request(queue.read_text(encoding="ascii"))
-                    (self.directory / "rcr").write_text(
-                        encode_response("stale-request", "ok", ["stale"]), encoding="ascii"
+                    self.write_response_atomically(
+                        encode_response("stale-request", "ok", ["stale"])
                     )
                     time.sleep(0.02)
-                    (self.directory / "rcr").write_text(
-                        encode_response(request_id, "ok", ["fresh"]), encoding="ascii"
+                    self.write_response_atomically(
+                        encode_response(request_id, "ok", ["fresh"])
                     )
                     return
                 time.sleep(0.005)
