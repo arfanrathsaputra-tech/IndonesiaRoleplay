@@ -138,7 +138,7 @@ grep -Fq "mysql-R41-4-Debian-static.tar.gz" tools/fetch-mysql-r41-4-assets.sh ||
 grep -Fq "mysql-R41-4-Debian.tar.gz" tools/fetch-mysql-r41-4-assets.sh || fail "official dynamic MySQL asset pin missing"
 grep -Fq "no upstream digest published" tools/fetch-mysql-r41-4-assets.sh || fail "MySQL upstream digest limitation missing"
 grep -Fq "unsafe archive path" tools/inspect-mysql-r41-4.sh || fail "MySQL archive path traversal check missing"
-grep -Fq "no published SHA-256 digest" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL upstream digest limitation not documented"
+grep -Fq "does not publish a SHA-256 digest" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL upstream digest limitation not documented"
 pass "MySQL R41-4 official asset retrieval and archive safety checks present"
 
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
