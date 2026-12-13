@@ -91,7 +91,7 @@ inspect_tree() {
   printf 'Dynamic NEEDED entries (names only; no dependency execution):\n'
   while IFS= read -r -d '' path; do
     if file -b "$path" 2>/dev/null | grep -q ELF; then
-      readelf -d "$path" 2>/dev/null | awk '/NEEDED/{print FILENAME ": " $0}' FILENAME="$path" || true
+      readelf -d "$path" 2>/dev/null | awk -v elf="$path" '/NEEDED/{print elf ": " $0}' || true
     fi
   done < <(find "$root" -type f -print0)
   return 0
