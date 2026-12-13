@@ -54,8 +54,9 @@ stock ClearDatabaseQuery(playerid)
     return 1;
 }
 
-stock StoreDatabaseQuery(playerid, const query[])
+stock bool:StoreDatabaseQuery(playerid, const query[])
 {
+    if (strlen(query) >= MAX_AUTH_QUERY_LENGTH) return false;
     format(g_DatabaseQuery[playerid], MAX_AUTH_QUERY_LENGTH, "%s", query);
     return g_DatabaseQuery[playerid][0] != EOS;
 }
@@ -187,7 +188,11 @@ public OnPlayerConnect(playerid)
     mysql_format(g_SQL, query, sizeof query,
         "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
         g_AccountName[playerid]);
-    StoreDatabaseQuery(playerid, query);
+    if (!StoreDatabaseQuery(playerid, query))
+    {
+        FailDatabaseSession(playerid);
+        return 1;
+    }
     if (!mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
         playerid, g_SessionToken[playerid]))
     {
@@ -378,7 +383,11 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
     g_AuthPending[targetid] = true;
     g_DatabasePending[targetid] = true;
     g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;
-    StoreDatabaseQuery(targetid, query);
+    if (!StoreDatabaseQuery(targetid, query))
+    {
+        FailDatabaseSession(targetid);
+        return 1;
+    }
     if (!mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii",
         targetid, sessionToken))
     {
@@ -405,7 +414,11 @@ public OnAccountRegistered(playerid, sessionToken)
             g_AccountName[playerid]);
         g_DatabasePending[playerid] = true;
         g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
-        StoreDatabaseQuery(playerid, query);
+        if (!StoreDatabaseQuery(playerid, query))
+        {
+            FailDatabaseSession(playerid);
+            return 1;
+        }
         if (!mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
             playerid, sessionToken))
         {
