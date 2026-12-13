@@ -1,6 +1,6 @@
 # Authentication runtime verification plan
 
-Status: planned; no runtime test has been executed by this document.
+Status: authentication scenarios AUTH-01 through AUTH-19 remain planned. Separate Linux x86 plugin startup and MySQL R41-4 disposable-database connectivity probes passed in CI run #79; those probes do not execute the authentication scenarios.
 Last reviewed: 2026-12-13
 
 Registration success is reported only after the follow-up account SELECT returns the newly stored hash. The authentication-pending flag remains set across the INSERT and readback so repeated dialog responses cannot dispatch duplicate registrations. An INSERT acknowledgement alone is not presented as completed registration; AUTH-18 verifies fail-closed behavior if the follow-up read fails.
@@ -10,6 +10,8 @@ Registration success is reported only after the follow-up account SELECT returns
 Run only on an isolated disposable open.mp staging instance with a dedicated test database and test accounts. Do not point tests at BR9LO production or Lemehost. Take and verify a database backup before destructive test cases. Do not place credentials, connection strings, password values, or full SQL statements in test logs.
 
 The current CI job proves that the Pawn source compiles against pinned include files and produces an AMX artifact. It does not prove that Linux plugin binaries load, native bindings resolve, MySQL connects, BCrypt callbacks work under load, or players can complete authentication in-game.
+
+Separate evidence now exists for Linux x86 plugin startup and a disposable MariaDB connectivity probe: [CI run #79](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49073901726). The latter proves that BlueG MySQL R41-4 can connect through `mysql_connect_file` and complete an asynchronous `SELECT 1` on the CI runner. It does not prove the account schema, BCrypt callbacks, or any player authentication scenario. Keep all AUTH-01..AUTH-19 statuses unpassed until those scenarios are executed with a controlled client harness.
 
 ## Dependency and ABI gate
 
