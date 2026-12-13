@@ -49,7 +49,7 @@ class HeadlessProtocolTests(unittest.TestCase):
 
     def test_rejects_nul_bytes(self):
         with self.assertRaises(ProtocolError):
-            encode_request("x", "dialog", ["before\\x00after"])
+            encode_request("x", "dialog", ["before\x00after"])
         with self.assertRaises(ProtocolError):
             decode_request("IRP1|REQ|x|dialog|1|before%00after")
 
