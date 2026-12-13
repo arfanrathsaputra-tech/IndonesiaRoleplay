@@ -9,6 +9,7 @@ on:
       - "database/**"
       - "includes/**"
       - "tools/**"
+      - "tests/**"
       - ".github/workflows/build-staging.yml"
   push:
     branches:
@@ -120,6 +121,17 @@ jobs:
             -ogamemodes/IndonesiaRoleplay.amx \
             -d3 -Z
 
+      - name: Compile disposable MySQL probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$PAWNCC" tests/pawn/mysql-connect-probe.pwn \\
+            -i/tmp/omp-stdlib \\
+            -i/tmp/mysql-plugin \\
+            -ogamemodes/DatabaseProbe.amx \\
+            -d3 -Z
+          test -s gamemodes/DatabaseProbe.amx
+
       - name: Verify compiled AMX
         shell: bash
         run: |
@@ -132,7 +144,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: IndonesiaRoleplay-staging-build
-          path: gamemodes/IndonesiaRoleplay.amx
+          path: |
+            gamemodes/IndonesiaRoleplay.amx
+            gamemodes/DatabaseProbe.amx
           if-no-files-found: error
           retention-days: 7
 
@@ -140,6 +154,27 @@ jobs:
     name: Run isolated Linux x86 plugin startup smoke test
     needs: compile
     runs-on: ubuntu-22.04
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci_root_only
+          MARIADB_DATABASE: indonesiaroleplay_test
+          MARIADB_USER: irp_test
+          MARIADB_PASSWORD: ci_test_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mariadb-admin ping -h 127.0.0.1 -uroot -pci_root_only"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      IRP_MYSQL_HOST: 127.0.0.1
+      IRP_MYSQL_PORT: 3306
+      IRP_MYSQL_USER: irp_test
+      IRP_MYSQL_PASSWORD: ci_test_only
+      IRP_MYSQL_DATABASE: indonesiaroleplay_test
     steps:
       - name: Checkout proposed staging changes
         uses: actions/checkout@v4
@@ -170,6 +205,13 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/linux-x86-runtime-smoke.sh "$RUNNER_TEMP/indonesiaroleplay-linux-x86-smoke"
+
+      - name: Verify MySQL R41-4 connection and async query against disposable MariaDB
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/linux-x86-mysql-connect-smoke.sh
+          bash tools/linux-x86-mysql-connect-smoke.sh "$RUNNER_TEMP/indonesiaroleplay-linux-x86-smoke"
 
       - name: Preserve redacted runtime smoke log
         if: always()
