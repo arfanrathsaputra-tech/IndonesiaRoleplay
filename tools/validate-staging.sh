@@ -172,5 +172,7 @@ grep -Fq 'MYSQL_PROBE] PASS: SELECT 1 returned 1' tests/pawn/mysql-connect-probe
 grep -Fq 'mariadb:10.11' .github/workflows/build-staging.yml || fail "disposable MariaDB CI service missing"
 grep -Fq 'linux-x86-mysql-connect-smoke.sh' .github/workflows/build-staging.yml || fail "disposable MySQL probe is not run by CI"
 grep -Fq 'DatabaseProbe.amx' .github/workflows/build-staging.yml || fail "MySQL probe AMX is not compiled and retained"
+grep -Fq 'openmp-mysql-connect-smoke.log' .github/workflows/build-staging.yml || fail "MySQL probe runtime log is not retained"
+grep -Fq '"docs/**"' .github/workflows/build-staging.yml || fail "documentation changes are not included in CI path filters"
 pass "disposable MariaDB service, Pawn SELECT probe and CI wiring present"
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
