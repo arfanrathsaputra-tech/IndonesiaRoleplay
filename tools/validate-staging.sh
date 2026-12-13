@@ -105,6 +105,7 @@ test -s docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "mysql_samp Rust plugi
 grep -Fq "GPL-3.0" docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "mysql_samp license review gate missing"
 grep -Fq "mysql_connect_file" docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "R41-4 migration compatibility analysis missing"
 grep -Fq "Do not adopt mysql_samp v1.4.1 now" docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "mysql_samp adoption safety gate missing"
+grep -Fq "GPL-3.0 distribution obligations" docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "mysql_samp distribution obligations are undocumented"
 pass "mysql_samp Rust plugin compatibility and license gates present"
 
 test -s tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper missing"
