@@ -1,6 +1,6 @@
 # Authentication runtime verification plan
 
-Status: authentication scenarios AUTH-01 through AUTH-19 remain planned. Separate Linux x86 plugin startup and MySQL R41-4 disposable-database connectivity probes passed in CI run #79; those probes do not execute the authentication scenarios.
+Status: authentication scenarios AUTH-01 through AUTH-19 remain planned and unpassed. Linux x86 plugin startup and MySQL R41-4 disposable-database connectivity are verified by the PR #34 CI run; those probes do not execute authentication scenarios.
 Last reviewed: 2026-12-13
 
 Registration success is reported only after the follow-up account SELECT returns the newly stored hash. The authentication-pending flag remains set across the INSERT and readback so repeated dialog responses cannot dispatch duplicate registrations. An INSERT acknowledgement alone is not presented as completed registration; AUTH-18 verifies fail-closed behavior if the follow-up read fails.
@@ -12,7 +12,7 @@ Run only on an isolated disposable open.mp staging instance with a dedicated tes
 CI evidence is split into separate gates:
 
 - [CI run #88](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49074630625) passed the compile/static-validation job and isolated Linux x86 runtime smoke job. The runtime log shows open.mp v1.6.7.3218 stayed alive, loaded MySQL R41-4 and samp-bcrypt, and reached its no-database fail-closed path.
-- [PR #34 CI run](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49075117617) passed both jobs. The runtime log shows MySQL R41-4 connected to disposable MariaDB and asynchronous `SELECT 1` returned `1`. Its compile job also compiled the disposable dialog-response fixture.
+- [PR #34 baseline CI run](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49075117617) passed both jobs. The latest CI run after the harness audit and runtime-config changes is tracked separately in the PR checks. The runtime log shows MySQL R41-4 connected to disposable MariaDB and asynchronous `SELECT 1` returned `1`. Its compile job also compiled the disposable dialog-response fixture.
 
 These results prove plugin startup and a disposable database connectivity/query path. They do not prove the real account schema, BCrypt callbacks, TLS, dialog round-trip, or any player authentication scenario. Keep all AUTH-01..AUTH-19 statuses unpassed until those scenarios are executed with a controlled client harness. Current harness research and candidate evaluation are recorded in `AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md`.
 
