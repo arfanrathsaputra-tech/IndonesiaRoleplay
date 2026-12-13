@@ -79,6 +79,10 @@ class FileQueueTransportTests(unittest.TestCase):
                 if queue.exists():
                     request_id, _, _ = decode_request(queue.read_text(encoding="ascii"))
                     (self.directory / "rcr").write_text(
+                        encode_response("stale-request", "ok", ["stale"]), encoding="ascii"
+                    )
+                    time.sleep(0.02)
+                    (self.directory / "rcr").write_text(
                         encode_response(request_id, "ok", ["fresh"]), encoding="ascii"
                     )
                     return
