@@ -112,6 +112,12 @@ jobs:
           bash -n tools/validate-staging.sh
           bash tools/validate-staging.sh
 
+      - name: Test headless control protocol reference codec
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests/python -p 'test_*.py' -v
+
       - name: Compile gamemode
         shell: bash
         run: |
