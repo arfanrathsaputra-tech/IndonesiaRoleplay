@@ -29,7 +29,24 @@ Assessment: best current prototype candidate because the inspected code contains
 
 Important input-fidelity limitation: the inspected bridge serializes commands as pipe-delimited text, and the Luau parser splits each command with a pattern that treats every pipe as a field separator. The dialog input is passed through this queue without escaping. A password containing `|` will therefore not be delivered faithfully. The response channel also uses the same delimiter, so dialog text containing `|` may be parsed incorrectly. Until this protocol is escaped or replaced with length-prefixed/structured encoding and tested, this candidate must not be used for password-character fidelity tests; do not silently exclude such cases from the auth acceptance matrix.
 
-## Candidate B: samp-rakdriver
+## Candidate B: RakSAMP-cli
+
+Upstream: https://github.com/pavetr1337/RakSAMP-cli
+
+Reviewed source revision: `f75af4cb97fed341cb45b49aff489f9f20665e99` (2026-07-28).
+
+License: no license is declared in the inspected repository metadata or root listing. Do not vendor, redistribute, or copy its code into this project without resolving permission and license terms.
+
+Relevant implementation reviewed:
+
+- The native C++ client supports Linux builds through CMake and ships a LuaJIT scripting interface.
+- Its documented API includes `sendDialogResponse(id, button, list, input)`, and its docs describe dialog observation and response handling.
+- Its docs describe CP1251 as the wire encoding for server text and conversion to/from UTF-8 on Linux.
+- The README exposes operational commands for flood/spam/lag modes. Those features are unnecessary and must never be enabled or connected to a non-disposable target.
+
+Assessment: technically interesting because it offers a native Linux client and a direct dialog response API, avoiding Candidate A's MCP pipe-delimiter issue. However, no declared license, old SA-MP 0.3.7-R2 target, CP1251 text conversion, and exposed traffic-generation features prevent adoption. Any evaluation must be isolated, pin the exact commit, build from source, disable/remove unsafe commands, and test whether open.mp accepts its handshake. Passwords and test cases containing non-CP1251 characters need explicit fidelity checks.
+
+## Candidate C: samp-rakdriver
 
 Upstream: https://github.com/stackvoided/samp-rakdriver
 
@@ -37,11 +54,17 @@ License: Apache-2.0. Its README describes a C++ headless SA-MP client, RakNet tr
 
 Assessment: useful secondary protocol implementation to inspect. Do not adopt until the exact commit is built, the handshake and dialog response are verified against the pinned server, and its dependency/build footprint is documented. Its own README describes the handshake as SA-MP 0.3.7 Version 4057; compatibility with our selected open.mp release remains an empirical gate.
 
+## Protocol compatibility and open.mp encryption
+
+The pinned disposable server should explicitly set `network.use_omp_encryption = false` for the first compatibility test. The official open.mp config documents this option as disabled by default and states that enabling it turns on additional open.mp packet encryption. The standard legacy protocol works alongside the optional mode, but no inspected candidate has yet been proven with that mode enabled. If production or staging later enables this option, it requires a separate client compatibility test; do not silently inherit a default.
+
+The current Linux x86 smoke helper now writes this setting explicitly into its disposable config. This makes the test protocol assumption visible and reproducible; it does not alter any production configuration.
+
 ## Required proof before selecting a harness
 
 1. Pin the upstream source revision and record the license and dependency versions.
 2. Build or obtain the client executable from its documented source; do not download unverified prebuilt binaries into CI.
-3. Before using real password cases, fix or formally constrain the pipe-delimited control protocol and add tests for `|`, empty strings, Unicode, and length boundaries. Do not claim password-input fidelity while delimiter characters are lossy.
+3. Fix or formally constrain each candidate's input transport and add tests for `|`, empty strings, Unicode/CP1251 conversion, and length boundaries. Do not claim password-input fidelity while delimiter or encoding conversions are lossy.
 4. Start only a disposable Linux x86 open.mp instance with a dedicated throwaway MariaDB schema and no production secrets.
 5. Connect one client and prove the complete round-trip: server sends the registration/login dialog, client receives it, client submits a response, Pawn `OnDialogResponse` records a test-only marker, and the client receives the expected server outcome.
 6. Prove the marker is correlated to that test client/session. Do not treat a local client-side "ok" acknowledgement as proof of server execution.
@@ -79,4 +102,4 @@ The existing CI compile, plugin startup, and disposable MySQL probe remain separ
 
 ## Decision
 
-Prototype Candidate A first, but keep it external and untrusted until the proof steps above pass. Keep Candidate B as a fallback. Do not claim runtime authentication coverage, merge a harness integration, or change any production service based on this research alone.
+Do not select a candidate yet. Candidate A has an MIT license but a known delimiter-loss bug and requires a separately supplied RakClient. Candidate B (RakSAMP-cli) has a useful native Linux/dialog API but no declared license and exposes traffic-generation commands. Candidate C (samp-rakdriver) is an Apache-2.0 fallback with an unverified 0.3.7 handshake. Resolve license, safety, build reproducibility, encoding fidelity, and real open.mp round-trip evidence before choosing. Do not claim runtime authentication coverage, merge a harness integration, or change any production service based on this research alone.
