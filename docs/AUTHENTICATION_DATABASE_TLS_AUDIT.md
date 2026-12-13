@@ -1,43 +1,62 @@
 # Authentication database transport security audit
 
-Status: source review only; no database connection or TLS handshake has been tested.
+Status: documentation/source review only; no database TLS handshake has been tested.
 Reviewed: 2026-12-13
-Branch baseline: staging at the time this audit branch was created.
 
 ## Findings
 
-### 1. TLS is not configured by the current gamemode
+### 1. R41-4 supports TLS options in mysql.ini
 
-The current `gamemodes/IndonesiaRoleplay.pwn` calls `mysql_connect_file(MYSQL_CONFIG_FILE)`. It does not call `mysql_init_options` or `mysql_set_option` before connecting.
+The current gamemode calls `mysql_connect_file(MYSQL_CONFIG_FILE)`. Although this native accepts only a filename, the R41-4 connection-file format supports connection options inside that INI-like file.
 
-The tracked `mysql.ini.example` contains only hostname, username, password, and database placeholders. It does not provide a CA certificate path, client certificate, client key, or cipher policy.
+The R40+ MySQL plugin documentation lists these optional fields:
 
-BlueG MySQL R41-4's include exposes the `SSL_ENABLE`, `SSL_KEY_FILE`, `SSL_CERT_FILE`, `SSL_CA_FILE`, `SSL_CA_PATH`, and `SSL_CIPHER` options. Its API exposes `mysql_init_options`, `mysql_set_option`, and `mysql_connect`; the `mysql_connect_file` declaration accepts only a filename and has no option-handle parameter.
+- `ssl_enable` (boolean; disabled by default)
+- `ssl_ca_file` and `ssl_ca_path`
+- `ssl_cert_file` and `ssl_key_file`
+- `ssl_cipher`
 
-Therefore this repository does not currently demonstrate that remote database traffic is encrypted or that the server certificate is verified. Do not mark AUTH-14 passed and do not use a remote production database until the connection setup is redesigned and tested against the exact R41-4 binary.
+This corrects the earlier audit statement that the INI route had no documented TLS configuration. The existing repository `mysql.ini.example` still contains no TLS fields, so the current template does not enable TLS.
 
-### 2. Do not guess the R41-4 INI extension format
+### 2. Encryption and certificate verification remain unproven
 
-The source review confirms the public Pawn declarations but has not yet verified whether the R41-4 `mysql.ini` parser accepts TLS keys or maps them to connection options. Do not add undocumented INI keys to `mysql.ini.example` and assume they work.
+The existence of `ssl_enable` and CA-related fields is not evidence that the deployed R41-4 binary, its linked client library, and the remote database negotiate TLS correctly or reject invalid server identities.
 
-A safe follow-up implementation must use an API path that demonstrably passes an options handle configured with `SSL_ENABLE` and a trusted CA file, or prove from the exact R41-4 parser source that equivalent INI settings are supported. It must fail closed if required TLS configuration is absent or invalid.
+Do not mark AUTH-14 passed until tests against the exact deployed plugin/client library establish:
+- TLS is negotiated for the connection.
+- A trusted CA succeeds.
+- An untrusted CA fails.
+- Expired certificates fail.
+- Hostname mismatch fails, if hostname verification is part of the security policy.
+- Plaintext connections are rejected by server policy.
+- The server's reported TLS cipher/protocol and certificate identity are recorded without exposing credentials.
 
-### 3. Required verification before acceptance
+The R41-4 documentation page describes the connection-file fields and defaults, but runtime behavior must be checked against the exact R41-4 release binary and linked client library.
 
-- Inspect the exact R41-4 tag's option creation, INI parsing, and connection setup source.
-- Decide how private CA material is provisioned without committing it to Git.
-- Confirm server certificate and hostname verification behavior with the exact linked MariaDB/MySQL client library.
-- Test a valid CA, an invalid CA, an expired certificate, and a hostname mismatch against a disposable remote database.
-- Confirm plaintext connections are rejected by policy.
-- Keep credentials and certificate private keys out of source control and logs.
-- Record AUTH-14 as not tested until the negative cases fail as expected.
+### 3. Safe configuration requirements
+
+Before enabling TLS in a deployment template:
+- Confirm the exact BR9LO host can read the CA file at the configured path.
+- Keep private keys and credentials outside Git and out of logs.
+- Use a CA trust bundle provisioned through the hosting provider's supported secret/file mechanism.
+- Do not assume that setting `ssl_enable = true` alone proves certificate verification.
+- Validate all negative certificate cases on a disposable test database before remote production use.
+
+## Required verification
+
+1. Inspect the exact R41-4 tag's connection-file parser and SSL option handling.
+2. Inspect the actual Linux plugin archive architecture and dynamic dependencies using the Termux audit helper.
+3. Verify BR9LO host architecture/libraries by read-only inspection only.
+4. Run AUTH-14 against a disposable remote database with valid and invalid certificate cases.
+5. Keep compile, static checks, plugin load, DB integration, and gameplay results separate.
 
 ## Scope and safety
 
-This is a repository source/documentation audit only. It does not connect to a database, change schema, migrate data, upload files, alter BR9LO, restart a server, or affect Lemehost. No production operation is authorized.
+This is a source/documentation audit only. No DB connection, schema change, migration, upload, BR9LO configuration, restart, or Lemehost operation has been performed or authorized.
 
 ## References
 
-- BlueG R41-4 Pawn include: https://github.com/pBlueG/SA-MP-MySQL/blob/R41-4/a_mysql.inc.in
-- BlueG R41-4 native implementation: https://github.com/pBlueG/SA-MP-MySQL/blob/R41-4/src/natives.cpp
-- BlueG R41-4 release: https://github.com/pBlueG/SA-MP-MySQL/releases/tag/R41-4
+- BlueG MySQL R41-4 include: https://github.com/pBlueG/SA-MP-MySQL/blob/R41-4/a_mysql.inc.in
+- BlueG MySQL R41-4 release: https://github.com/pBlueG/SA-MP-MySQL/releases/tag/R41-4
+- MySQL R40+ connection-file documentation (lists R41-4): https://samp-th.net/wiki/home/wiki/MySQL.html
+- BlueG R41-4 source tree: https://github.com/pBlueG/SA-MP-MySQL/tree/R41-4
