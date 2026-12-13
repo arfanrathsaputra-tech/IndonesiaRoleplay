@@ -132,6 +132,9 @@ grep -Fq "c966a29bb6fd18f9e07d0e77d7f5281d4fa011ba5b858ad59bdf85cfbac7823f" tool
 grep -Fq "This does NOT prove Linux host ABI compatibility" tools/inspect-linux-x86-artifacts.sh || fail "artifact inspector must disclose runtime limitation"
 grep -Fq 'awk -v elf="$path"' tools/inspect-linux-x86-artifacts.sh || fail "ELF dependency report must identify the binary path"
 grep -Fq "Termux runs Android-native programs using Android's Bionic" docs/TERMUX_LINUX_X86_ARTIFACT_INSPECTION.md || fail "Termux Android/Linux ABI limitation missing"
+grep -Fq "All 26 ELF objects" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "open.mp ELF archive inspection findings missing"
+grep -Fq "libatomic.so.1" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "open.mp server runtime dependency list missing"
+grep -Fq "samp_bcrypt.so" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "BCrypt ELF inspection findings missing"
 pass "Termux artifact inspector syntax, pinned digests and no-execution boundaries present"
 
 test -s tools/fetch-mysql-r41-4-assets.sh || fail "MySQL R41-4 official asset downloader missing"
