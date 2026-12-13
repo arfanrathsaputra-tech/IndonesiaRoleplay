@@ -3,6 +3,7 @@ import unittest
 from tools.headless_protocol import (
     MAX_ARGUMENTS,
     MAX_FIELD_BYTES,
+    MAX_FRAME_BYTES,
     ProtocolError,
     decode_request,
     decode_response,
@@ -45,6 +46,17 @@ class HeadlessProtocolTests(unittest.TestCase):
     def test_rejects_noncanonical_count(self):
         with self.assertRaises(ProtocolError):
             decode_request("IRP1|REQ|x|dialog|01|")
+
+    def test_rejects_nul_bytes(self):
+        with self.assertRaises(ProtocolError):
+            encode_request("x", "dialog", ["before\\x00after"])
+        with self.assertRaises(ProtocolError):
+            decode_request("IRP1|REQ|x|dialog|1|before%00after")
+
+    def test_rejects_oversized_frame(self):
+        wide_utf8 = "é" * (MAX_FIELD_BYTES // 2)
+        with self.assertRaises(ProtocolError):
+            encode_request("x", "dialog", [wide_utf8, wide_utf8])
 
     def test_rejects_oversized_field(self):
         with self.assertRaises(ProtocolError):
