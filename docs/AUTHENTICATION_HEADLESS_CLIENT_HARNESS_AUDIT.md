@@ -1,0 +1,79 @@
+# Authentication headless-client harness audit
+
+Status: design research only. No third-party client has been installed, built, or connected to this repository's open.mp runtime yet.
+
+Last reviewed: 2026-12-13
+
+## Objective
+
+AUTH-01 through AUTH-19 exercise real player callbacks and dialogs. A useful harness must connect as a protocol-compatible client, receive the server's dialog, send a dialog response through the network protocol, and let the test assert the server-side result. A unit test that calls Pawn callbacks directly is not equivalent to a client round-trip.
+
+The open.mp `OnDialogResponse` callback is invoked when a player responds to a dialog created by `ShowPlayerDialog`. The client must therefore submit a real dialog-response message; merely observing the dialog or creating an NPC does not satisfy this requirement.
+
+## Candidate A: mcponmysamp
+
+Upstream: https://github.com/marhenrik635-oss/mcponmysamp
+
+Reviewed source revision: `a4d7072c74b3fc4d7937f2db4f9483f9c4c71ec2` (main, 2026-08-25).
+
+License: MIT. The project is a Python MCP bridge and does not bundle the game server, headless RakClient executable, or client-side Luau script; those dependencies must be supplied separately.
+
+Relevant implementation reviewed:
+
+- `mcp_gta_samp/remote.py` exposes `wait_dialog`, `get_dialog`, and `dialog`.
+- `mcp_gta_samp/mcp_server.py` exposes `bot_wait_for_dialog` and `bot_dialog`.
+- `scripts/remote_control.luau` records incoming `RPC_SCRSHOWDIALOG` (RPC 61), then the `dialog` command calls `sampSendDialogResponse(dialogId, button, listItem, inputText)`.
+- The bridge's `bot_dialog` reports that the command was dispatched by the client script. That response alone is not proof that the server callback ran or that the database state changed.
+
+Assessment: best current prototype candidate because the inspected code contains both dialog observation and an explicit client-side dialog-response call. It is not yet approved as a CI dependency or proven compatible with the pinned open.mp v1.6.7.3218 server and the exact RakClient executable available to this project.
+
+## Candidate B: samp-rakdriver
+
+Upstream: https://github.com/stackvoided/samp-rakdriver
+
+License: Apache-2.0. Its README describes a C++ headless SA-MP client, RakNet transport, dialog parsing, and dialog-response RPC support. It also describes a Version 4057 handshake. The README is a project description, not evidence that the current source builds or interoperates with our pinned open.mp runtime.
+
+Assessment: useful secondary protocol implementation to inspect. Do not adopt until the exact commit is built, the handshake and dialog response are verified against the pinned server, and its dependency/build footprint is documented.
+
+## Required proof before selecting a harness
+
+1. Pin the upstream source revision and record the license and dependency versions.
+2. Build or obtain the client executable from its documented source; do not download unverified prebuilt binaries into CI.
+3. Start only a disposable Linux x86 open.mp instance with a dedicated throwaway MariaDB schema and no production secrets.
+4. Connect one client and prove the complete round-trip: server sends the registration/login dialog, client receives it, client submits a response, Pawn `OnDialogResponse` records a test-only marker, and the client receives the expected server outcome.
+5. Prove the marker is correlated to that test client/session. Do not treat a local client-side "ok" acknowledgement as proof of server execution.
+6. Start two independent client processes with separate working directories and shared-control directories. Verify unique nicknames, distinct server player IDs, and independent dialog responses.
+7. Exercise concurrent same-account registration and a controlled query failure. Assert both server-side outcomes and database row counts using the disposable schema.
+8. Exercise disconnect/reconnect and player-slot reuse with deliberately delayed database callbacks. Confirm a late callback cannot change the new session.
+9. Ensure test output never includes password text, BCrypt hashes, connection strings, or full SQL statements.
+10. Stop and clean up the disposable server, clients, and database even when an assertion fails.
+
+## Test harness coverage mapping
+
+| Scenario group | Harness capability needed | Additional test fixture or fault injection |
+|---|---|---|
+| AUTH-01..AUTH-05 | Connect, receive input/password dialogs, submit text, observe server result | Disposable schema and redacted row-count/hash-format checks |
+| AUTH-06, AUTH-12, AUTH-19 | Two clients and repeated dialog submissions | Concurrent scheduling and SQL/row-count assertions |
+| AUTH-07, AUTH-08, AUTH-11, AUTH-18 | Observe fail-closed response | Controlled disposable DB permission/query failure and recovery |
+| AUTH-09, AUTH-17 | Disconnect, reconnect, reuse player slot | Delayed async query/BCrypt callback fixture |
+| AUTH-10 | Multiple simultaneous clients and per-request failure isolation | Controlled query failure for one exact request while another succeeds |
+| AUTH-15..AUTH-16 | Observe immediate failure and timeout outcome | Test plugin shim or deterministic fault-injection fixture for BCrypt dispatch/callback delay |
+| AUTH-13 | Client login/registration flow | Disposable DB schema inspection without exposing hash contents |
+| AUTH-14 | Client flow over a database connection configured with TLS | Positive CA verification and negative certificate/transport policy checks |
+
+## CI adoption gate
+
+Do not add the candidate MCP bridge or its game-client binary to the default compile workflow yet. First prove the local protocol round-trip on the pinned open.mp release. Then create a separate opt-in workflow job with:
+
+- pinned source commit and reproducible build instructions;
+- a disposable server/database network isolated to the job;
+- throwaway credentials created at runtime;
+- no host networking, no production endpoint, and no persistent artifacts containing secrets;
+- a hard timeout and unconditional cleanup;
+- redacted server/client logs and explicit server-side assertions.
+
+The existing CI compile, plugin startup, and disposable MySQL probe remain separate evidence. None of them marks AUTH-01..AUTH-19 as passed.
+
+## Decision
+
+Prototype Candidate A first, but keep it external and untrusted until the proof steps above pass. Keep Candidate B as a fallback. Do not claim runtime authentication coverage, merge a harness integration, or change any production service based on this research alone.
