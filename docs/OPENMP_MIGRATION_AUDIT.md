@@ -96,7 +96,7 @@ Required before acceptance:
 - Verify remote DB TLS certificate validation, database version, network reachability, and least-privilege account grants.
 - Rehearse schema creation and migration on a disposable database with a verified backup and restore.
 - Execute AUTH-01 through AUTH-14 from `AUTHENTICATION_RUNTIME_TEST_PLAN.md` and record actual pass/fail evidence.
-- Resolve or explicitly accept the current global `OnQueryError` limitation: one failed auth query currently rejects every connected player with a pending auth database request.
+- Verify the operation-scoped `OnQueryError` behavior with AUTH-10. A failure rejects pending sessions of the same operation type, but R41-4 does not provide per-request player/session correlation, so same-operation requests remain grouped.
 - Test duplicate registration under concurrent requests against the actual database engine.
 - Test disconnect/reconnect and player-slot reuse with real asynchronous callbacks.
 - Define a safe legacy-account password reset/re-registration process. Existing SHA-256 hashes cannot be converted to BCrypt without plaintext passwords.
