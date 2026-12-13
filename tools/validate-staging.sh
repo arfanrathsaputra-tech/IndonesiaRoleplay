@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Static safety checks for the IndonesiaRoleplay staging repository.
+# PR CI also inspects official MySQL R41-4, open.mp, and BCrypt archives without executing native binaries.
 set -euo pipefail
 
 fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
@@ -122,5 +123,30 @@ grep -Fq "Intel 80386" tools/inspect-mysql-r41-4.sh || fail "x86 machine validat
 ! grep -Eiq '^[[:space:]]*(sudo[[:space:]]+)?(install|cp|mv|scp|curl|wget)[[:space:]]' tools/inspect-mysql-r41-4.sh || fail "archive helper contains install, transfer, or download command"
 grep -Fiq 'does not establish' docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "archive audit must distinguish ELF inspection from runtime compatibility"
 pass "MySQL R41-4 archive audit helper and safety documentation present"
+
+test -s tools/inspect-linux-x86-artifacts.sh || fail "Linux x86 artifact inspector missing"
+bash -n tools/inspect-linux-x86-artifacts.sh || fail "Linux x86 artifact inspector has invalid shell syntax"
+grep -Fq "0f7bfe70bb68ea780fe24a910b69412046e53d10feb65a9d4a9de8ff1f7f1329" tools/inspect-linux-x86-artifacts.sh || fail "open.mp Linux asset digest missing from inspector"
+grep -Fq "c966a29bb6fd18f9e07d0e77d7f5281d4fa011ba5b858ad59bdf85cfbac7823f" tools/inspect-linux-x86-artifacts.sh || fail "BCrypt Linux asset digest missing from inspector"
+! grep -Eiq '(^|[;&|[:space:]])(ldd|sudo|scp|ssh)[[:space:]]' tools/inspect-linux-x86-artifacts.sh || fail "artifact inspector contains unsafe runtime/remote command"
+grep -Fq "This does NOT prove Linux host ABI compatibility" tools/inspect-linux-x86-artifacts.sh || fail "artifact inspector must disclose runtime limitation"
+grep -Fq 'awk -v elf="$path"' tools/inspect-linux-x86-artifacts.sh || fail "ELF dependency report must identify the binary path"
+grep -Fq "Termux runs Android-native programs using Android's Bionic" docs/TERMUX_LINUX_X86_ARTIFACT_INSPECTION.md || fail "Termux Android/Linux ABI limitation missing"
+grep -Fq "All 26 ELF objects" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "open.mp ELF archive inspection findings missing"
+grep -Fq "libatomic.so.1" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "open.mp server runtime dependency list missing"
+grep -Fq "samp_bcrypt.so" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "BCrypt ELF inspection findings missing"
+pass "Termux artifact inspector syntax, pinned digests and no-execution boundaries present"
+
+test -s tools/fetch-mysql-r41-4-assets.sh || fail "MySQL R41-4 official asset downloader missing"
+bash -n tools/fetch-mysql-r41-4-assets.sh || fail "MySQL R41-4 asset downloader has invalid shell syntax"
+grep -Fq "mysql-R41-4-Debian-static.tar.gz" tools/fetch-mysql-r41-4-assets.sh || fail "official static MySQL asset pin missing"
+grep -Fq "mysql-R41-4-Debian.tar.gz" tools/fetch-mysql-r41-4-assets.sh || fail "official dynamic MySQL asset pin missing"
+grep -Fq "no upstream digest published" tools/fetch-mysql-r41-4-assets.sh || fail "MySQL upstream digest limitation missing"
+grep -Fq "unsafe archive path" tools/inspect-mysql-r41-4.sh || fail "MySQL archive path traversal check missing"
+grep -Fq "does not publish a SHA-256 digest" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL upstream digest limitation not documented"
+grep -Fq "2e24aabfb7d674a454961e341a7df219f65069d273c44d4323e5199a59f135be" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL static archive CI digest missing"
+grep -Fq "libmysqlclient.so.18" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL dynamic dependency comparison missing"
+grep -Fq "This is a test-priority decision only" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL static package must remain non-production candidate"
+pass "MySQL R41-4 official asset retrieval, ELF findings and archive safety checks present"
 
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'

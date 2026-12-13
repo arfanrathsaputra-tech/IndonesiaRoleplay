@@ -54,3 +54,28 @@ The official open.mp v1.6.7.3218 release notes mention an OpenSSL upgrade to 3.0
 - Do not modify production `config.json`, install plugins, change database settings, run SQL migrations, or restart the server.
 - Keep the existing GunGame mode active.
 - Runtime packaging remains blocked until a separate disposable Linux x86 environment and database are available and all authentication runtime tests pass.
+
+
+## CI Linux x86 ELF inspection results (2026-12-13)
+
+GitHub Actions downloaded and inspected the pinned official archives without executing any ELF files:
+- open.mp v1.6.7.3218: all 26 ELF objects found in the Linux x86 package reported ELF32 / Intel 80386; the server executable is also ELF32 / Intel 80386.
+- samp-bcrypt 0.4.2: `plugins/samp_bcrypt.so` is ELF32 / Intel 80386. Its reported dynamic dependencies are `libgcc_s.so.1`, `libpthread.so.0`, `libdl.so.2`, `libc.so.6`, and `ld-linux.so.2`.
+- The archive SHA-256 values matched the published digests recorded earlier in this audit.
+
+CI run: https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49058474385
+
+These findings establish architecture consistency only. They do not establish that the binaries load on the intended host, that plugin APIs are compatible, or that the MySQL connection and TLS settings work.
+
+
+## Runtime dependency-name inspection (CI, 2026-12-13)
+
+The final CI run inspected ELF headers and `DT_NEEDED` entries without running the binaries:
+- open.mp `Server/omp-server`: ELF32 / Intel 80386; needs `libdl.so.2`, `libatomic.so.1`, `librt.so.1`, `libpthread.so.0`, `libm.so.6`, `libgcc_s.so.1`, `libc.so.6`, and `ld-linux.so.2`.
+- samp-bcrypt `plugins/samp_bcrypt.so`: ELF32 / Intel 80386; needs `libgcc_s.so.1`, `libpthread.so.0`, `libdl.so.2`, `libc.so.6`, and `ld-linux.so.2`.
+- All 26 ELF objects discovered in the open.mp Linux x86 archive matched ELF32 / Intel 80386. The BCrypt plugin also matched.
+- Published archive digests were rechecked by the inspector: open.mp `0f7bfe70bb68ea780fe24a910b69412046e53d10feb65a9d4a9de8ff1f7f1329`; samp-bcrypt `c966a29bb6fd18f9e07d0e77d7f5281d4fa011ba5b858ad59bdf85cfbac7823f`.
+
+CI run: https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49058532491
+
+This is dependency-name inspection only. The host's actual 32-bit loader, glibc/libstdc++ versions, plugin loading, native registration, MySQL TLS, and runtime behavior remain unverified.
