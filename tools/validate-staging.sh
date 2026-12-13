@@ -155,6 +155,8 @@ test -s docs/LINUX_X86_RUNTIME_SMOKE_TEST.md || fail "Linux x86 runtime smoke sc
 grep -Fq "libatomic1:i386" .github/workflows/build-staging.yml || fail "32-bit runtime dependency installation missing"
 grep -Fq "linux_x86_runtime_smoke" .github/workflows/build-staging.yml || fail "isolated Linux x86 runtime smoke job missing"
 grep -Fq -- "-name mysql.so" tools/linux-x86-runtime-smoke.sh || fail "BlueG MySQL plugin artifact name missing"
+grep -Fq '"$PLUGIN_DIR/mysql.so"' tools/linux-x86-runtime-smoke.sh || fail "MySQL ELF inspection must target the extracted mysql.so plugin"
+! grep -Fq "mysql_static.so" tools/linux-x86-runtime-smoke.sh || fail "obsolete MySQL plugin filename remains in runtime smoke helper"
 grep -Fq 'pawn["legacy_plugins"] = ["mysql", "samp_bcrypt"]' tools/linux-x86-runtime-smoke.sh || fail "open.mp legacy plugin names missing"
 grep -Fq 'config.get("pawn")' tools/linux-x86-runtime-smoke.sh || fail "open.mp nested pawn config handling missing"
 grep -Fq "samp_bcrypt" tools/linux-x86-runtime-smoke.sh || fail "BCrypt plugin load check missing"
