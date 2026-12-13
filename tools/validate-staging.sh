@@ -61,7 +61,7 @@ test -s docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS security
 grep -Fq "ssl_enable" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must document R41-4 INI SSL support"
 grep -Fq "ssl_ca_file" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must document CA configuration"
 grep -Fq "no database TLS handshake has been tested" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must disclose missing runtime evidence"
-grep -Fq "AUTH-14 is blocked" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must block unverified database TLS"
+grep -Fq "AUTH-14 remains blocked" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must block unverified database TLS"
 for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14; do
   grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
 done
