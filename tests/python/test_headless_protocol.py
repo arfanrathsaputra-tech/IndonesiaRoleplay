@@ -19,6 +19,11 @@ class HeadlessProtocolTests(unittest.TestCase):
         self.assertTrue(frame.isascii())
         self.assertEqual(decode_request(frame), ("req_001", "dialog", values))
 
+    def test_golden_request_frame_matches_lua_reference(self):
+        expected = "IRP1|REQ|req_1|dialog|3|a%7Cb||100%25"
+        self.assertEqual(encode_request("req_1", "dialog", ["a|b", "", "100%"]), expected)
+        self.assertEqual(decode_request(expected), ("req_1", "dialog", ["a|b", "", "100%"]))
+
     def test_round_trip_response_preserves_empty_fields(self):
         values = ["", "DIALOG_PROBE_RESPONSE_RECEIVED", "input-length=0"]
         frame = encode_response("req-2", "ok", values)
