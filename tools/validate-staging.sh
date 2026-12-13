@@ -76,6 +76,10 @@ grep -Fq 'appends a SQL comment containing the player ID and current session tok
 pass "async database failure and session-reuse guardrails present"
 
 test -s docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "authentication runtime test plan missing"
+test -s docs/AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md || fail "headless authentication client harness audit missing"
+grep -Fq "sampSendDialogResponse" docs/AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md || fail "headless client dialog response evidence missing"
+grep -Fq "Do not add the candidate MCP bridge" docs/AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md || fail "unverified headless client CI adoption gate missing"
+grep -Fq "Only the exact session/request associated with the failed tagged SQL" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "AUTH-10 per-request isolation expectation missing"
 test -s docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS security audit missing"
 grep -Fq "ssl_enable" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must document R41-4 INI SSL support"
 grep -Fq "ssl_ca_file" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must document CA configuration"
