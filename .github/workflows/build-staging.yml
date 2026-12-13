@@ -135,6 +135,16 @@ jobs:
             -d3 -Z
           test -s gamemodes/DatabaseProbe.amx
 
+      - name: Compile disposable dialog response protocol probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$PAWNCC" tests/pawn/dialog-roundtrip-probe.pwn \\
+            -i/tmp/omp-stdlib \\
+            -ogamemodes/DialogProtocolProbe.amx \\
+            -d3 -Z
+          test -s gamemodes/DialogProtocolProbe.amx
+
       - name: Verify compiled AMX
         shell: bash
         run: |
@@ -150,6 +160,7 @@ jobs:
           path: |
             gamemodes/IndonesiaRoleplay.amx
             gamemodes/DatabaseProbe.amx
+            gamemodes/DialogProtocolProbe.amx
           if-no-files-found: error
           retention-days: 7
 
