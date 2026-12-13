@@ -38,6 +38,8 @@ def _encode_field(value: str) -> str:
     if not isinstance(value, str):
         raise ProtocolError("field must be text")
     raw = value.encode("utf-8", errors="strict")
+    if b"\\x00" in raw:
+        raise ProtocolError("NUL bytes are not supported")
     if len(raw) > MAX_FIELD_BYTES:
         raise ProtocolError("field exceeds byte limit")
     return quote_from_bytes(raw, safe="-._~")
@@ -48,6 +50,8 @@ def _decode_field(value: str) -> str:
         raise ProtocolError("field is not valid percent-encoded ASCII")
     try:
         raw = unquote_to_bytes(value)
+        if b"\\x00" in raw:
+            raise ProtocolError("NUL bytes are not supported")
         if len(raw) > MAX_FIELD_BYTES:
             raise ProtocolError("field exceeds byte limit")
         return raw.decode("utf-8", errors="strict")
