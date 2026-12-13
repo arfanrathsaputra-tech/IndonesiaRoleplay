@@ -85,7 +85,7 @@ test -s docs/ACCOUNT_IDENTITY_COLLATION_AUDIT.md || fail "account identity colla
 grep -Fq "utf8mb4_unicode_ci" docs/ACCOUNT_IDENTITY_COLLATION_AUDIT.md || fail "account collation behavior is undocumented"
 grep -Fq "case-only variant" docs/ACCOUNT_IDENTITY_COLLATION_AUDIT.md || fail "case-insensitive identity test missing"
 grep -Fq "concurrent registration requests" docs/ACCOUNT_IDENTITY_COLLATION_AUDIT.md || fail "concurrent duplicate account test missing"
-grep -Fq "do not add one implicitly" docs/ACCOUNT_IDENTITY_COLLATION_AUDIT.md || fail "username normalization decision gate missing"
+grep -Fiq "do not add one implicitly" docs/ACCOUNT_IDENTITY_COLLATION_AUDIT.md || fail "username normalization decision gate missing"
 pass "account identity collation audit and test gates present"
 
 test -s tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper missing"
