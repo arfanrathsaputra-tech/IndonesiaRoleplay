@@ -150,3 +150,10 @@ The CI unit test result is a protocol-codec unit-test gate only. It must not be 
 PR #35 was merged into `staging` on 2026-12-13. Its CI run [#49088068419](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49088068419) completed successfully in both jobs: Pawn compile/static validation and isolated Linux x86 plugin startup plus disposable MariaDB connectivity. That run predates the new Python IPC codec reference and therefore does not test it. The new branch adds a separate Python unit-test step; its result must be checked on the new PR before treating the codec implementation as validated.
 
 The successful #49088068419 run still does not execute a headless client, a live dialog response, BCrypt callbacks, or any AUTH-01..AUTH-19 scenario.
+
+
+## Lua parity implementation
+
+A Lua 5.1-compatible module, `tools/headless_protocol.lua`, and standalone tests, `tests/lua/test_headless_protocol.lua`, now mirror the Python `IRP1` framing contract. The Lua parser explicitly preserves empty fields, validates percent escapes and UTF-8 byte sequences, rejects NUL, and enforces the same frame/field/argument bounds. A golden request frame checks the exact percent-encoded representation shared with Python. CI installs Lua 5.1 and runs these tests separately from the Python unit suite.
+
+This improves confidence that a future LuaJIT/Luau-side adapter can implement the same local IPC framing. It still is not connected to Candidate A's queue or a RakSAMP process. CI must pass both language suites before the codec reference is considered consistent; neither suite proves server receipt of a dialog response.
