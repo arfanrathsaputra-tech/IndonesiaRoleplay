@@ -1,6 +1,6 @@
 # Authentication runtime verification plan
 
-Status: authentication scenarios AUTH-01 through AUTH-19 remain planned. Separate Linux x86 plugin startup and MySQL R41-4 disposable-database connectivity probes passed in CI run #79; those probes do not execute the authentication scenarios.
+Status: authentication scenarios AUTH-01 through AUTH-19 remain planned and unpassed. Linux x86 plugin startup and MySQL R41-4 disposable-database connectivity are verified by the PR #34 CI run; those probes do not execute authentication scenarios.
 Last reviewed: 2026-12-13
 
 Registration success is reported only after the follow-up account SELECT returns the newly stored hash. The authentication-pending flag remains set across the INSERT and readback so repeated dialog responses cannot dispatch duplicate registrations. An INSERT acknowledgement alone is not presented as completed registration; AUTH-18 verifies fail-closed behavior if the follow-up read fails.
@@ -9,15 +9,19 @@ Registration success is reported only after the follow-up account SELECT returns
 
 Run only on an isolated disposable open.mp staging instance with a dedicated test database and test accounts. Do not point tests at BR9LO production or Lemehost. Take and verify a database backup before destructive test cases. Do not place credentials, connection strings, password values, or full SQL statements in test logs.
 
-The current CI job proves that the Pawn source compiles against pinned include files and produces an AMX artifact. It does not prove that Linux plugin binaries load, native bindings resolve, MySQL connects, BCrypt callbacks work under load, or players can complete authentication in-game.
+CI evidence is split into separate gates:
 
-Separate evidence now exists for Linux x86 plugin startup and a disposable MariaDB connectivity probe: [CI run #79](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49073901726). The latter proves that BlueG MySQL R41-4 can connect through `mysql_connect_file` and complete an asynchronous `SELECT 1` on the CI runner. It does not prove the account schema, BCrypt callbacks, or any player authentication scenario. Keep all AUTH-01..AUTH-19 statuses unpassed until those scenarios are executed with a controlled client harness.
+- [CI run #88](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49074630625) passed the compile/static-validation job and isolated Linux x86 runtime smoke job. The runtime log shows open.mp v1.6.7.3218 stayed alive, loaded MySQL R41-4 and samp-bcrypt, and reached its no-database fail-closed path.
+- [PR #34 baseline CI run](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49075117617) passed both jobs. The latest CI run after the harness audit and runtime-config changes is tracked separately in the PR checks. The runtime log shows MySQL R41-4 connected to disposable MariaDB and asynchronous `SELECT 1` returned `1`. Its compile job also compiled the disposable dialog-response fixture.
+
+These results prove plugin startup and a disposable database connectivity/query path. They do not prove the real account schema, BCrypt callbacks, TLS, dialog round-trip, or any player authentication scenario. Keep all AUTH-01..AUTH-19 statuses unpassed until those scenarios are executed with a controlled client harness. Current harness research and candidate evaluation are recorded in `AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md`.
 
 ## Dependency and ABI gate
 
 Before launching the test server, record and verify:
 
 - Exact open.mp server release and Linux architecture.
+- Explicitly record `network.use_omp_encryption` for the disposable server. Start with `false` for legacy SA-MP protocol compatibility; test `true` separately only after the selected headless client demonstrates support.
 - Exact MySQL R41-4 Linux binary variant, architecture, and dynamic-library dependencies.
 - Exact samp-bcrypt 0.4.2 Linux binary variant, architecture, and dynamic-library dependencies.
 - Required runtime libraries available on the host.
@@ -41,7 +45,7 @@ The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the 
 | AUTH-07 | Account SELECT fails (invalid table/permission or controlled DB outage) | Fail closed; no registration dialog; no login | Redacted error code and client result |
 | AUTH-08 | Registration INSERT fails | No success message; no authenticated session | Redacted error code and DB row count |
 | AUTH-09 | Player disconnects while query is pending, then slot is reused | Stale callback must not affect the new player session | Server log and two-client result |
-| AUTH-10 | Several players authenticate while one auth query fails | Only sessions pending the same query operation are rejected; sessions waiting on a different operation remain unaffected | Per-client results and operation-state logs |
+| AUTH-10 | Several players authenticate while one auth query fails | Only the exact session/request associated with the failed tagged SQL is rejected; other concurrent requests continue unaffected | Per-client results, tagged-query correlation evidence and operation-state logs |
 | AUTH-11 | Database becomes unavailable, then recovers | New sessions fail closed during outage; recovery behavior is understood and repeatable | Redacted server logs and connection checks |
 | AUTH-12 | Repeated login/registration dialog submissions | No overlapping hash/query operation or state corruption | Server log and client result |
 | AUTH-13 | Password hash storage | Encoded BCrypt hash fits VARCHAR(255); plaintext is never stored | Schema inspection without selecting hash values |

@@ -83,6 +83,10 @@ if not isinstance(pawn, dict):
     raise SystemExit("open.mp config.json has no valid pawn object")
 pawn["main_scripts"] = ["IndonesiaRoleplay 1"]
 pawn["legacy_plugins"] = ["mysql", "samp_bcrypt"]
+network = config.setdefault("network", {})
+if not isinstance(network, dict):
+    raise SystemExit("open.mp config.json has no valid network object")
+network["use_omp_encryption"] = False
 with open(path, "w", encoding="utf-8") as stream:
     json.dump(config, stream, indent=4)
     stream.write("\n")
