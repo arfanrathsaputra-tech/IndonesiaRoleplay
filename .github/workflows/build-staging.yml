@@ -19,6 +19,7 @@ on:
       - "database/**"
       - "includes/**"
       - "tools/**"
+      - "tests/**"
       - ".github/workflows/build-staging.yml"
   workflow_dispatch:
 
