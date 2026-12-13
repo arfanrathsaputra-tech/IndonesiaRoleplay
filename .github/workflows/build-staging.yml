@@ -125,6 +125,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes lua5.1
           lua5.1 tests/lua/test_headless_protocol.lua
+          lua5.1 tests/lua/test_headless_dialog_dispatch.lua
 
       - name: Compile gamemode
         shell: bash
