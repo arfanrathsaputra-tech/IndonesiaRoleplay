@@ -19,7 +19,7 @@ Before launching the test server, record and verify:
 - Required runtime libraries available on the host.
 - Plugin load order and server startup log; no missing library, unresolved native, or AMX load errors.
 - MySQL server product/version and supported authentication mechanism.
-- MySQL TLS enabled with CA verification for remote database connections.
+- MySQL TLS enabled with CA verification for remote database connections. Current source does not configure or prove TLS; see `AUTHENTICATION_DATABASE_TLS_AUDIT.md`. AUTH-14 is blocked until the connection API and negative certificate tests are verified.
 - Test database account has only the required privileges on the isolated test schema.
 
 The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the global `OnQueryError` callback. Its build configuration uses 32-bit compilation flags on UNIX. Do not assume a plugin binary is compatible solely because the Pawn include compiles; confirm the actual binary architecture and host ABI.
