@@ -23,7 +23,7 @@ Pawn source currently compiles against:
 
 The matching native Linux plugins are separate runtime dependencies. A disposable CI smoke test previously confirmed that open.mp Linux x86 1.6.7.3218 starts, BlueG MySQL R41-4 loads and passes a disposable `SELECT 1` probe, and samp-bcrypt 0.4.2 loads. This is not proof of BR9LO container compatibility.
 
-Official open.mp Linux installation documentation currently describes the Linux x86 runtime and its required 32-bit libraries. Confirm the exact BR9LO egg/container architecture, libc and shared-library availability, runtime version, and plugin ABI before copying native binaries.
+Official open.mp Linux installation documentation specifies the Linux x86 package and required 32-bit libraries (`libc6:i386`, `libatomic1:i386`). The BlueG MySQL R41-4 build configuration also forces `-m32` on Unix, so a 64-bit-only plugin/runtime combination is not interchangeable. Confirm the exact BR9LO egg/container architecture, libc and shared-library availability, runtime version, and plugin ABI before copying native binaries. Keep legacy `.so` plugins in `plugins/`; open.mp components belong in `components/` as documented by open.mp.
 
 ## Database requirements
 
@@ -63,7 +63,7 @@ Legacy SHA-256 password hashes cannot be converted to BCrypt without the origina
 
 BR9LO's panel is at `https://panel.br9lo.com`. The Termux helper in `tools/br9lo-termux.sh` uses the Pterodactyl Client API. It requires the server identifier and a Client API key with the required file permissions. Read access does not imply upload or power-control access.
 
-The helper supports API identity check, directory listing, file read/download, and upload with an interactive confirmation. It intentionally does not delete files, edit config, import SQL, change startup commands, or restart the server. An upload command succeeding is not proof that the server can load the uploaded AMX.
+The helper supports API identity check, directory listing, file read/download, and upload with an interactive confirmation. Grant only the needed Client API permissions: server read, `file.read`, `file.read-content`, and `file.create`; add `file.update` only if an existing file must be overwritten. It does not need delete, backup-delete, startup-update, or power-control permissions. The helper does not create backups, delete files, edit config, import SQL, change startup commands, or restart the server. Take and verify a hosting backup separately before any upload. An upload command succeeding is not proof that the server can load the uploaded AMX.
 
 ## Security
 
