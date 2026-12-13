@@ -162,4 +162,15 @@ grep -Fq 'config.get("pawn")' tools/linux-x86-runtime-smoke.sh || fail "open.mp 
 grep -Fq "samp_bcrypt" tools/linux-x86-runtime-smoke.sh || fail "BCrypt plugin load check missing"
 grep -Fq "ephemeral Ubuntu GitHub Actions runner" docs/LINUX_X86_RUNTIME_SMOKE_TEST.md || fail "runtime smoke isolation scope missing"
 pass "isolated Linux x86 runtime smoke job and safety documentation present"
+
+test -s tests/pawn/mysql-connect-probe.pwn || fail "disposable MySQL Pawn probe source missing"
+test -s tools/linux-x86-mysql-connect-smoke.sh || fail "disposable MySQL runtime helper missing"
+bash -n tools/linux-x86-mysql-connect-smoke.sh || fail "disposable MySQL runtime helper has invalid shell syntax"
+grep -Fq 'SELECT 1 AS probe' tests/pawn/mysql-connect-probe.pwn || fail "MySQL probe query missing"
+grep -Fq 'MYSQL_PROBE] CONNECTED:' tests/pawn/mysql-connect-probe.pwn || fail "MySQL connection evidence marker missing"
+grep -Fq 'MYSQL_PROBE] PASS: SELECT 1 returned 1' tests/pawn/mysql-connect-probe.pwn || fail "MySQL query evidence marker missing"
+grep -Fq 'mariadb:10.11' .github/workflows/build-staging.yml || fail "disposable MariaDB CI service missing"
+grep -Fq 'linux-x86-mysql-connect-smoke.sh' .github/workflows/build-staging.yml || fail "disposable MySQL probe is not run by CI"
+grep -Fq 'DatabaseProbe.amx' .github/workflows/build-staging.yml || fail "MySQL probe AMX is not compiled and retained"
+pass "disposable MariaDB service, Pawn SELECT probe and CI wiring present"
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
