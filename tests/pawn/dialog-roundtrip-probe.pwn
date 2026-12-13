@@ -80,7 +80,7 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
         && dialogid != DIALOG_PROBE_LIST
         && dialogid != DIALOG_PROBE_MSGBOX) return 0;
 
-    // Metadata only. Never print inputtext or password/test contents.
+    // Metadata only. Never log inputtext; never log password/test contents.
     printf("[DIALOG_PROBE] player=%d dialog=%d response=%d listitem=%d input_length=%d",
         playerid, dialogid, response, listitem, strlen(inputtext));
 
