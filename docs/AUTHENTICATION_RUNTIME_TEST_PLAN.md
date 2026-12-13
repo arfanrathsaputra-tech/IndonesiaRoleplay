@@ -3,7 +3,7 @@
 Status: planned; no runtime test has been executed by this document.
 Last reviewed: 2026-12-13
 
-Registration success is reported only after the follow-up account SELECT returns the newly stored hash. An INSERT acknowledgement alone is not presented as completed registration; AUTH-18 verifies fail-closed behavior if the follow-up read fails.
+Registration success is reported only after the follow-up account SELECT returns the newly stored hash. The authentication-pending flag remains set across the INSERT and readback so repeated dialog responses cannot dispatch duplicate registrations. An INSERT acknowledgement alone is not presented as completed registration; AUTH-18 verifies fail-closed behavior if the follow-up read fails.
 
 ## Scope and safety
 
@@ -53,6 +53,7 @@ The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the 
 | AUTH-16 | BCrypt worker does not deliver a callback before the 30-second deadline | Player is disconnected; a callback arriving later cannot authenticate or mutate the session | Controlled plugin test and client result |
 | AUTH-17 | Player disconnects and the player slot is reused while BCrypt is pending | Timeout and late callback from the old session do not affect the new session | Two-client reconnect test |
 | AUTH-18 | Registration INSERT succeeds but the follow-up account SELECT fails or returns no row | No registration-success message is shown; the session fails closed | Controlled query failure, redacted error code and client result |
+| AUTH-19 | Duplicate registration dialog response arrives while INSERT or readback is pending | Only one BCrypt hash and one account INSERT are dispatched; the player remains blocked until readback completes | Controlled repeated dialog submission and query count |
 
 Implementation note: samp-bcrypt 0.4.2 returns a boolean from the native dispatch path. Its worker logs an internal `hash`/`verify` error without sending a callback. The gamemode therefore checks native dispatch results and applies a 30-second fail-closed timeout. This timeout is a defensive bound, not proof that the plugin worker completed successfully; verify it against the exact runtime binary under load.
 

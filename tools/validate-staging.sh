@@ -61,6 +61,7 @@ grep -Fq 'g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;' "$sour
 grep -Fq 'g_DatabaseOperation[playerid] = DB_OPERATION_NONE;' "$source_file" || fail "database operation state is not reset on callback or disconnect"
 grep -Fq 'stock FailDatabaseSession(playerid)' "$source_file" || fail "immediate database enqueue failure handler missing"
 grep -Fq 'g_RegistrationAwaitingConfirmation[playerid] = true;' "$source_file" || fail "registration confirmation is not deferred until account readback"
+grep -Fq 'g_AuthPending[targetid] = true;' "$source_file" || fail "registration persistence does not hold the authentication lock"
 grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
 ! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
 test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 3 || fail "all three authentication query enqueue results must be checked"
@@ -74,10 +75,10 @@ grep -Fq "ssl_enable" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "databas
 grep -Fq "ssl_ca_file" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must document CA configuration"
 grep -Fq "no database TLS handshake has been tested" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must disclose missing runtime evidence"
 grep -Fq "AUTH-14 remains blocked" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must block unverified database TLS"
-for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14 AUTH-15 AUTH-16 AUTH-17 AUTH-18; do
+for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14 AUTH-15 AUTH-16 AUTH-17 AUTH-18 AUTH-19; do
   grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
 done
-pass "all 17 authentication runtime scenarios are documented"
+pass "all 19 authentication runtime scenarios are documented"
 test -s docs/ROLEPLAY_CORE_ARCHITECTURE.md || fail "roleplay architecture roadmap missing"
 grep -Fq "account owns multiple characters" docs/ROLEPLAY_CORE_ARCHITECTURE.md || fail "character/account separation missing"
 grep -Fq "idempotency key" docs/ROLEPLAY_CORE_ARCHITECTURE.md || fail "economic idempotency requirement missing"
@@ -96,6 +97,12 @@ grep -Fq "VERIFY_IDENTITY" docs/OMP_MYSQL_COMPONENT_EVALUATION.md || fail "TLS i
 grep -Fq "SHA-256" docs/OMP_MYSQL_COMPONENT_EVALUATION.md || fail "component archive integrity gate missing"
 grep -Fq "Do not migrate now" docs/OMP_MYSQL_COMPONENT_EVALUATION.md || fail "component evaluation must not authorize migration"
 pass "open.mp MySQL component evaluation and migration safety gates present"
+test -s docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "Linux runtime artifact audit missing"
+grep -Fq "v1.6.7.3218" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "open.mp runtime release pin missing"
+grep -Fq "c966a29bb6fd18f9e07d0e77d7f5281d4fa011ba5b858ad59bdf85cfbac7823f" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "BCrypt Linux asset digest missing"
+grep -Fq "GitHub release API did not publish an asset digest" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "MySQL archive checksum limitation missing"
+grep -Fq "No binary from this document may be uploaded to BR9LO/Lemehost" docs/OPENMP_LINUX_RUNTIME_ARTIFACT_AUDIT.md || fail "Linux runtime audit production safety boundary missing"
+pass "Linux runtime artifact pins, integrity and production safety gates present"
 test -s docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "MySQL R42 open.mp compatibility audit missing"
 grep -Fq "2920b9dd4d6c64ddbd5c695db03e892b12b4dbc688f5128655027a1a313dc423" docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "R42 Linux release digest missing"
 grep -Fq "not approved for adoption yet" docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "R42 adoption gate missing"
