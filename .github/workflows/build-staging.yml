@@ -81,6 +81,12 @@ jobs:
           git clone --depth 1 --branch 0.4.2 https://github.com/Sreyas-Sreelal/samp-bcrypt.git /tmp/samp-bcrypt
           test -s /tmp/samp-bcrypt/include/samp_bcrypt.inc
 
+      - name: Inspect open.mp and BCrypt Linux x86 archives (no execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/inspect-linux-x86-artifacts.sh "$RUNNER_TEMP/openmp-bcrypt-artifact-audit"
+
       - name: Inspect official BlueG MySQL R41-4 Linux archives (no execution)
         shell: bash
         run: |
