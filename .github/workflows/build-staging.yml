@@ -21,6 +21,7 @@ on:
       - "includes/**"
       - "tools/**"
       - "tests/**"
+      - "docs/**"
       - ".github/workflows/build-staging.yml"
   workflow_dispatch:
 
