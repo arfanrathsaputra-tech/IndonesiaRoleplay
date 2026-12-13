@@ -50,9 +50,18 @@ Assessment: technically interesting because it offers a native Linux client and 
 
 Upstream: https://github.com/stackvoided/samp-rakdriver
 
-License: Apache-2.0. Its README describes a C++ headless SA-MP client, RakNet transport, dialog parsing, and dialog-response RPC support. It also describes a Version 4057 handshake. The README is a project description, not evidence that the current source builds or interoperates with our pinned open.mp runtime.
+Reviewed source revision: `8bf7a1d417433b37a8ef98ee912683328a0f466c` (2026-09-28).
 
-Assessment: useful secondary protocol implementation to inspect. Do not adopt until the exact commit is built, the handshake and dialog response are verified against the pinned server, and its dependency/build footprint is documented. Its own README describes the handshake as SA-MP 0.3.7 Version 4057; compatibility with our selected open.mp release remains an empirical gate.
+License: Apache-2.0. Its CMake project describes a native C++17 Linux/Windows build. The README describes a Version 4057 (SA-MP 0.3.7-R1) handshake.
+
+Relevant implementation reviewed:
+
+- `DialogManager::HandleShowDialog` parses incoming dialog fields.
+- `DialogManager::BuildDialogResponse` constructs a dialog-response RPC bitstream.
+- The current `Application::HandlePacket` / `NetworkWorker` path does not wire an interactive input source to `BuildDialogResponse`; it is a helper, not a complete automated dialog test client.
+- The sample app sends on-foot sync periodically, but the source review did not find a test-control API or server-side assertion mechanism.
+
+Assessment: cleanly licensed and plausibly buildable, but not ready to test auth as-is. It requires a narrowly scoped control interface, explicit response dispatch, server-side evidence, and compatibility testing against open.mp v1.6.7.3218. Do not treat its README sequence as proof of a working round-trip.
 
 ## Protocol compatibility and open.mp encryption
 
@@ -102,4 +111,4 @@ The existing CI compile, plugin startup, and disposable MySQL probe remain separ
 
 ## Decision
 
-Do not select a candidate yet. Candidate A has an MIT license but a known delimiter-loss bug and requires a separately supplied RakClient. Candidate B (RakSAMP-cli) has a useful native Linux/dialog API but no declared license and exposes traffic-generation commands. Candidate C (samp-rakdriver) is an Apache-2.0 fallback with an unverified 0.3.7 handshake. Resolve license, safety, build reproducibility, encoding fidelity, and real open.mp round-trip evidence before choosing. Do not claim runtime authentication coverage, merge a harness integration, or change any production service based on this research alone.
+Do not select a candidate yet. Candidate A has an MIT license but a known delimiter-loss bug and requires a separately supplied RakClient. Candidate B (RakSAMP-cli) has a useful native Linux/dialog API but no declared license and exposes traffic-generation commands. Candidate C (samp-rakdriver) is Apache-2.0 and has a dialog-response bitstream helper, but that helper is not wired into an interactive test path. Resolve control-interface design, build reproducibility, encoding fidelity, and real open.mp round-trip evidence before choosing. Do not claim runtime authentication coverage, merge a harness integration, or change any production service based on this research alone.
