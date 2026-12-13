@@ -130,3 +130,63 @@ Decision remains unchanged: Candidate A is the strongest currently inspected pro
 ## Latest CI status
 
 PR #34 is merged into `staging`. Its post-merge push run [#49087812343](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49087812343) passed both jobs. PR run #49087770812 was cancelled and is superseded by the successful push run. These CI results still do not count as a dialog round-trip or pass any AUTH-01..AUTH-19 scenario.
+
+
+## Candidate B follow-up: RakSAMP-cli source documentation
+
+The current upstream `DOCS.md` was checked again. It documents a Linux client build, `sendDialogResponse(id, button, list, input)`, dialog RPC hooks, and CP1251-to-UTF-8 conversion for Linux UI input. This makes it a useful technical reference for the response API and encoding boundary. It does not change the adoption decision: the inspected repository still has no root `LICENSE` file, and its README exposes flood/spam/lag features that are outside this project's safe test scope. Do not vendor or execute it as a CI dependency without written licensing clearance, a pinned source build, a restricted test-only build, and isolated compatibility proof. See the upstream [scripting documentation](https://github.com/pavetr1337/RakSAMP-cli/blob/master/DOCS.md#dialogs).
+
+## Local IPC framing reference (not a game-protocol implementation)
+
+This repository now contains `tools/headless_protocol.py` and unit tests in `tests/python/test_headless_protocol.py`. The reference format uses a versioned `IRP1` frame, explicit request/response type, request ID, command/status token, explicit field count, and percent-encoded UTF-8 fields. The delimiter parser uses `split("|")` so empty arguments remain represented. It rejects malformed escapes, invalid UTF-8, wrong field counts, invalid tokens, and oversized fields/frames. The tests cover literal pipe characters, empty strings, percent signs, line breaks, Unicode, malformed/truncated frames, and size/count limits.
+
+The reference codec is intentionally only a local IPC contract and testable Python implementation. It is not yet integrated into Candidate A's upstream Python/Luau bridge, does not implement RakNet/RPC framing, and does not prove that a client can answer an open.mp dialog. Any Lua adapter must implement the same frame contract with strict delimiter-preserving parsing. Separately, the client adapter must convert UTF-8 text to the actual SA-MP wire encoding (CP1251 where required) without lossy substitution; unrepresentable characters must be rejected or handled by an explicitly documented test policy. Never log the submitted password.
+
+The CI unit test result is a protocol-codec unit-test gate only. It must not be counted as a dialog round-trip, player authentication result, or pass for AUTH-01..AUTH-19.
+
+
+## Latest CI status (PR #35)
+
+PR #35 was merged into `staging` on 2026-12-13. Its CI run [#49088068419](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49088068419) completed successfully in both jobs: Pawn compile/static validation and isolated Linux x86 plugin startup plus disposable MariaDB connectivity. That run predates the new Python IPC codec reference and therefore does not test it. The new branch adds a separate Python unit-test step; its result must be checked on the new PR before treating the codec implementation as validated.
+
+The successful #49088068419 run still does not execute a headless client, a live dialog response, BCrypt callbacks, or any AUTH-01..AUTH-19 scenario.
+
+
+## Lua parity implementation
+
+A Lua 5.1-compatible module, `tools/headless_protocol.lua`, and standalone tests, `tests/lua/test_headless_protocol.lua`, now mirror the Python `IRP1` framing contract. The Lua parser explicitly preserves empty fields, validates percent escapes and UTF-8 byte sequences, rejects NUL, and enforces the same frame/field/argument bounds. A golden request frame checks the exact percent-encoded representation shared with Python. CI installs Lua 5.1 and runs these tests separately from the Python unit suite.
+
+This improves confidence that a future LuaJIT/Luau-side adapter can implement the same local IPC framing. It still is not connected to Candidate A's queue or a RakSAMP process. CI must pass both language suites before the codec reference is considered consistent; neither suite proves server receipt of a dialog response.
+
+
+## Official server-side dialog callback evidence
+
+The open.mp server implementation dispatches its dialog response event to Pawn's `OnDialogResponse` with the player ID, dialog ID, response button, list item, and input text. This confirms why a harness must observe a server-side callback marker: a local `sendDialogResponse` return or IPC acknowledgement is not sufficient. References: [open.mp DialogEvents implementation](https://github.com/openmultiplayer/open.mp/blob/master/Server/Components/Pawn/Scripting/Dialog/Events.hpp) and [official omp_dialog callback declaration and parameter documentation](https://github.com/openmultiplayer/omp-stdlib/blob/master/omp_dialog.inc).
+
+## Latest CI status (PR #36)
+
+CI run [#49089673131](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49089673131) passed both jobs. The compile job passed repository/static validation, **15 Python IPC codec tests**, **7 Lua 5.1 IPC codec tests**, Pawn compilation, disposable probe compilation, AMX verification, and build-artifact upload. The Linux x86 job started open.mp with the pinned plugins and passed the disposable MariaDB R41-4 asynchronous `SELECT 1` probe, then cleaned up the temporary environment.
+
+These are CI and local IPC framing checks only. No headless client was connected; the test dialog fixture was compiled but no client answered it. The run does not establish RakNet client compatibility, CP1251 round-trip fidelity, BCrypt callback behavior, or any AUTH-01..AUTH-19 result. PR #36 remains a draft and is not merged.
+
+
+## IRP1 file-queue transport prototype (2026-12-13)
+
+A separate development branch adds `tools/headless_remote_transport.py`, a
+single-flight Python adapter for the existing two-file `rcq`/`rcr` shared
+queue shape. It writes atomic IRP1 request frames, serializes requests within
+one transport instance, validates response framing, requires an exact request
+ID match, ignores stale/unrelated responses, and removes only its own pending
+request on timeout. Four Python tests use temporary directories and a
+simulated local peer to exercise delimiter/empty/Unicode preservation, error
+responses, stale response correlation, and timeout cleanup.
+
+This is a transport-layer prototype, not an integration with Candidate A.
+Candidate A's upstream Luau script still uses the legacy pipe parser and
+response encoder. The adapter must not be used against that unmodified script:
+both sides must be switched to IRP1 together. The prototype also does not
+convert UTF-8 into SA-MP wire encoding, does not implement RakNet/RPC, and
+does not prove that `sampSendDialogResponse` reaches Pawn. A local response
+must still be correlated with the disposable server's
+`DIALOG_PROBE_RESPONSE_RECEIVED` callback marker. No client was connected and
+no server endpoint was accessed during this work.

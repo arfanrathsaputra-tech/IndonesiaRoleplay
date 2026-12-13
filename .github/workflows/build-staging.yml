@@ -112,6 +112,20 @@ jobs:
           bash -n tools/validate-staging.sh
           bash tools/validate-staging.sh
 
+      - name: Test headless control protocol reference codec
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests/python -p 'test_*.py' -v
+
+      - name: Test LuaJIT-compatible headless control protocol codec
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes lua5.1
+          lua5.1 tests/lua/test_headless_protocol.lua
+
       - name: Compile gamemode
         shell: bash
         run: |
