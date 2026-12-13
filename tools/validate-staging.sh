@@ -59,7 +59,8 @@ grep -Fq 'g_SessionToken[playerid]++;' "$source_file" || fail "session token is 
 grep -Fq 'g_DatabasePending[targetid] = true;' "$source_file" || fail "registration query pending state is not tracked"
 grep -Fq 'g_DatabaseOperation[playerid] == failedOperation' "$source_file" || fail "database errors are not scoped by operation type"
 grep -Fq 'g_DatabaseQuery[playerid], query, false) == 0' "$source_file" || fail "database errors are not correlated to the exact pending SQL request"
-grep -Fq 'stock StoreDatabaseQuery(playerid, const query[])' "$source_file" || fail "pending authentication query capture helper missing"
+grep -Fq 'stock bool:StoreDatabaseQuery(playerid, const query[])' "$source_file" || fail "pending authentication query capture helper missing"
+grep -Fq 'strlen(query) >= MAX_AUTH_QUERY_LENGTH' "$source_file" || fail "oversized authentication query correlation key is not rejected"
 grep -Fq 'ClearDatabaseQuery(playerid);' "$source_file" || fail "pending authentication query cleanup missing"
 grep -Fq 'g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;' "$source_file" || fail "registration operation state is not tracked"
 grep -Fq 'g_DatabaseOperation[playerid] = DB_OPERATION_NONE;' "$source_file" || fail "database operation state is not reset on callback or disconnect"
@@ -69,7 +70,7 @@ grep -Fq 'g_AuthPending[targetid] = true;' "$source_file" || fail "registration 
 grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
 ! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
 test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 3 || fail "all three authentication query enqueue results must be checked"
-grep -Fq 'all same-operation pending sessions may be rejected' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose same-operation query failure scope"
+grep -Fq 'identical simultaneous queries' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose identical-query failure scope"
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
 pass "async database failure and session-reuse guardrails present"
 
