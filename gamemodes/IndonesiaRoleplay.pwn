@@ -41,6 +41,20 @@ stock bool:IsCurrentSession(playerid, sessionToken)
     return IsPlayerConnected(playerid) && g_SessionToken[playerid] == sessionToken;
 }
 
+stock FailDatabaseSession(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return 0;
+
+    g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    g_DatabaseFailed[playerid] = true;
+    g_AuthPending[playerid] = false;
+    SendClientMessage(playerid, 0xE74C3CFF,
+        "Layanan akun mengalami gangguan database. Silakan coba lagi nanti.");
+    Kick(playerid);
+    return 1;
+}
+
 stock ShowRegisterDialog(playerid)
 {
     ShowPlayerDialog(playerid, DIALOG_REGISTER, DIALOG_STYLE_PASSWORD,
@@ -109,8 +123,12 @@ public OnPlayerConnect(playerid)
     mysql_format(g_SQL, query, sizeof query,
         "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
         g_AccountName[playerid]);
-    mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
-        playerid, g_SessionToken[playerid]);
+    if (!mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
+        playerid, g_SessionToken[playerid]))
+    {
+        FailDatabaseSession(playerid);
+        return 1;
+    }
     return 1;
 }
 
@@ -270,8 +288,12 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
         g_AccountName[targetid], passwordHash);
     g_DatabasePending[targetid] = true;
     g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;
-    mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii", 
-        targetid, sessionToken);
+    if (!mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii",
+        targetid, sessionToken))
+    {
+        FailDatabaseSession(targetid);
+        return 1;
+    }
     return 1;
 }
 
@@ -292,8 +314,12 @@ public OnAccountRegistered(playerid, sessionToken)
             g_AccountName[playerid]);
         g_DatabasePending[playerid] = true;
         g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
-        mysql_tquery(g_SQL, query, "OnAccountCheck", "ii", 
-            playerid, sessionToken);
+        if (!mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
+            playerid, sessionToken))
+        {
+            FailDatabaseSession(playerid);
+            return 1;
+        }
     }
     else
     {
