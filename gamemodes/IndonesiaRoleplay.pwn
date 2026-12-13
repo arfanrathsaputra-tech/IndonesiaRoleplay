@@ -25,6 +25,7 @@ new bool:g_AuthPending[MAX_PLAYERS];
 new bool:g_DatabasePending[MAX_PLAYERS];
 new bool:g_DatabaseFailed[MAX_PLAYERS];
 new g_DatabaseOperation[MAX_PLAYERS];
+new g_BcryptOperation[MAX_PLAYERS];
 new g_LoginAttempts[MAX_PLAYERS];
 new g_SessionToken[MAX_PLAYERS];
 new g_AccountName[MAX_PLAYERS][MAX_PLAYER_NAME];
@@ -35,6 +36,7 @@ forward OnAccountRegistered(playerid, sessionToken);
 forward OnPasswordHashed(playerid, hashid, targetid, sessionToken);
 forward OnPasswordVerified(playerid, bool:success, targetid, sessionToken);
 forward OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle);
+forward OnBcryptTimeout(playerid, sessionToken, operation);
 
 stock bool:IsCurrentSession(playerid, sessionToken)
 {
@@ -52,6 +54,35 @@ stock FailDatabaseSession(playerid)
     SendClientMessage(playerid, 0xE74C3CFF,
         "Layanan akun mengalami gangguan database. Silakan coba lagi nanti.");
     Kick(playerid);
+    return 1;
+}
+
+stock FailBcryptSession(playerid)
+{
+    if (!IsPlayerConnected(playerid)) return 0;
+    g_AuthPending[playerid] = false;
+    g_BcryptOperation[playerid] = 0;
+    SendClientMessage(playerid, 0xE74C3CFF, "Layanan keamanan akun mengalami gangguan.");
+    Kick(playerid);
+    return 1;
+}
+
+stock StartBcryptOperation(playerid, operation)
+{
+    g_BcryptOperation[playerid] = operation;
+    if (!SetTimerEx("OnBcryptTimeout", 30000, false, "iii", playerid, g_SessionToken[playerid], operation))
+    {
+        FailBcryptSession(playerid);
+        return 0;
+    }
+    return 1;
+}
+
+stock FinishBcryptOperation(playerid, operation)
+{
+    if (g_BcryptOperation[playerid] != operation) return 0;
+    g_BcryptOperation[playerid] = 0;
+    g_AuthPending[playerid] = false;
     return 1;
 }
 
