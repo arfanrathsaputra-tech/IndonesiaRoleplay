@@ -126,10 +126,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$PAWNCC" tests/pawn/mysql-connect-probe.pwn \\
-            -i/tmp/omp-stdlib \\
-            -i/tmp/mysql-plugin \\
-            -ogamemodes/DatabaseProbe.amx \\
+          "$PAWNCC" tests/pawn/mysql-connect-probe.pwn \
+            -i/tmp/omp-stdlib \
+            -i/tmp/mysql-plugin \
+            -ogamemodes/DatabaseProbe.amx \
             -d3 -Z
           test -s gamemodes/DatabaseProbe.amx
 
