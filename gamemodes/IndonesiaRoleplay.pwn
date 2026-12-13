@@ -372,7 +372,7 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
     if (!IsCurrentSession(targetid, sessionToken) || playerid != targetid) return 1;
     if (!FinishBcryptOperation(targetid, BCRYPT_OPERATION_HASH)) return 1;
 
-    new passwordHash[ACCOUNT_HASH_LENGTH], query[512];
+    new passwordHash[ACCOUNT_HASH_LENGTH], query[MAX_AUTH_QUERY_LENGTH];
     bcrypt_get_hash(passwordHash, sizeof passwordHash);
     if (passwordHash[0] == EOS)
     {
@@ -419,7 +419,7 @@ public OnAccountRegistered(playerid, sessionToken)
             g_AccountName[playerid]);
         g_DatabasePending[playerid] = true;
         g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
-        if (!StoreDatabaseQuery(playerid, query))
+        if (!StoreDatabaseQuery(playerid, query, sizeof query))
         {
             FailDatabaseSession(playerid);
             return 1;
