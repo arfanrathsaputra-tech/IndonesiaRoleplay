@@ -130,6 +130,7 @@ grep -Fq "0f7bfe70bb68ea780fe24a910b69412046e53d10feb65a9d4a9de8ff1f7f1329" tool
 grep -Fq "c966a29bb6fd18f9e07d0e77d7f5281d4fa011ba5b858ad59bdf85cfbac7823f" tools/inspect-linux-x86-artifacts.sh || fail "BCrypt Linux asset digest missing from inspector"
 ! grep -Eiq '(^|[;&|[:space:]])(ldd|sudo|scp|ssh)[[:space:]]' tools/inspect-linux-x86-artifacts.sh || fail "artifact inspector contains unsafe runtime/remote command"
 grep -Fq "This does NOT prove Linux host ABI compatibility" tools/inspect-linux-x86-artifacts.sh || fail "artifact inspector must disclose runtime limitation"
+grep -Fq 'awk -v elf="$path"' tools/inspect-linux-x86-artifacts.sh || fail "ELF dependency report must identify the binary path"
 grep -Fq "Termux runs Android-native programs using Android's Bionic" docs/TERMUX_LINUX_X86_ARTIFACT_INSPECTION.md || fail "Termux Android/Linux ABI limitation missing"
 pass "Termux artifact inspector syntax, pinned digests and no-execution boundaries present"
 
