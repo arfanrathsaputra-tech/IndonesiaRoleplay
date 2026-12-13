@@ -23,6 +23,13 @@ grep -q 'g_SessionToken' "$source_file" || fail "async session-token guard missi
 grep -Fq 'if (!g_LoggedIn[playerid])' "$source_file" || fail "unauthenticated command gate missing"
 ! grep -q 'SHA256_PassHash' "$source_file" || fail "deprecated SHA-256 password API remains"
 pass "authentication source guardrails present"
+grep -Fq 'stock FailBcryptSession(playerid)' "$source_file" || fail "BCrypt failure handler missing"
+grep -Fq 'stock StartBcryptOperation(playerid, operation)' "$source_file" || fail "BCrypt timeout scheduling missing"
+grep -Fq 'public OnBcryptTimeout(playerid, sessionToken, operation)' "$source_file" || fail "BCrypt timeout callback missing"
+grep -Fq 'FinishBcryptOperation(targetid, BCRYPT_OPERATION_HASH)' "$source_file" || fail "late hash callback is not guarded"
+grep -Fq 'FinishBcryptOperation(targetid, BCRYPT_OPERATION_VERIFY)' "$source_file" || fail "late verify callback is not guarded"
+grep -Fq 'if (!bcrypt_hash(playerid,' "$source_file" || fail "bcrypt_hash dispatch result is unchecked"
+grep -Fq 'if (!bcrypt_verify(playerid,' "$source_file" || fail "bcrypt_verify dispatch result is unchecked"
 
 grep -Fqi 'password_hash VARCHAR(255)' "$schema_file" || fail "fresh schema must store full encoded BCrypt hashes"
 grep -q 'UNIQUE KEY uq_accounts_username' "$schema_file" || fail "username uniqueness constraint missing"
