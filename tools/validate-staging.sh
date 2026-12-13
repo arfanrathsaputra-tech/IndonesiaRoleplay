@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Static safety checks for the IndonesiaRoleplay staging repository.
+# PR CI also inspects official MySQL R41-4 archives without executing native binaries.
 set -euo pipefail
 
 fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
