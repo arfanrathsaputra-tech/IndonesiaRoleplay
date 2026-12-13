@@ -216,6 +216,7 @@ public OnAccountCheck(playerid, sessionToken)
             SendClientMessage(playerid, 0x2ECC71FF,
                 "Registrasi berhasil. Silakan login.");
         }
+        g_AuthPending[playerid] = false;
         ShowLoginDialog(playerid, "Akun ditemukan. Masukkan password Anda:");
     }
     else
@@ -225,6 +226,7 @@ public OnAccountCheck(playerid, sessionToken)
             FailDatabaseSession(playerid);
             return 1;
         }
+        g_AuthPending[playerid] = false;
         ShowRegisterDialog(playerid);
     }
     return 1;
@@ -351,6 +353,7 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
     mysql_format(g_SQL, query, sizeof query,
         "INSERT INTO accounts (username, password_hash) VALUES ('%e', '%e')",
         g_AccountName[targetid], passwordHash);
+    g_AuthPending[targetid] = true;
     g_DatabasePending[targetid] = true;
     g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;
     if (!mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii",
@@ -368,7 +371,6 @@ public OnAccountRegistered(playerid, sessionToken)
     if (g_DatabaseFailed[playerid]) return 1;
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
-    g_AuthPending[playerid] = false;
 
     if (cache_affected_rows() > 0)
     {
@@ -388,6 +390,7 @@ public OnAccountRegistered(playerid, sessionToken)
     }
     else
     {
+        g_AuthPending[playerid] = false;
         SendClientMessage(playerid, 0xE74C3CFF,
             "Registrasi gagal atau nama sudah digunakan. Silakan coba lagi.");
         ShowRegisterDialog(playerid);
