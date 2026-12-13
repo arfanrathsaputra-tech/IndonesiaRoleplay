@@ -18,6 +18,7 @@
 #define DB_OPERATION_NONE (0)
 #define DB_OPERATION_ACCOUNT_CHECK (1)
 #define DB_OPERATION_ACCOUNT_REGISTER (2)
+#define MAX_AUTH_QUERY_LENGTH (512)
 #define BCRYPT_OPERATION_HASH (1)
 #define BCRYPT_OPERATION_VERIFY (2)
 
@@ -28,6 +29,7 @@ new bool:g_DatabasePending[MAX_PLAYERS];
 new bool:g_DatabaseFailed[MAX_PLAYERS];
 new bool:g_RegistrationAwaitingConfirmation[MAX_PLAYERS];
 new g_DatabaseOperation[MAX_PLAYERS];
+new g_DatabaseQuery[MAX_PLAYERS][MAX_AUTH_QUERY_LENGTH];
 new g_BcryptOperation[MAX_PLAYERS];
 new g_LoginAttempts[MAX_PLAYERS];
 new g_SessionToken[MAX_PLAYERS];
@@ -46,12 +48,31 @@ stock bool:IsCurrentSession(playerid, sessionToken)
     return IsPlayerConnected(playerid) && g_SessionToken[playerid] == sessionToken;
 }
 
+stock ClearDatabaseQuery(playerid)
+{
+    g_DatabaseQuery[playerid][0] = EOS;
+    return 1;
+}
+
+stock bool:StoreDatabaseQuery(playerid, query[], querySize)
+{
+    new taggedQuery[MAX_AUTH_QUERY_LENGTH];
+    format(taggedQuery, sizeof taggedQuery, "%s /* irp-auth:%d:%d */",
+        query, playerid, g_SessionToken[playerid]);
+    if (strlen(taggedQuery) >= querySize) return false;
+
+    format(query, querySize, "%s", taggedQuery);
+    format(g_DatabaseQuery[playerid], MAX_AUTH_QUERY_LENGTH, "%s", query);
+    return g_DatabaseQuery[playerid][0] != EOS;
+}
+
 stock FailDatabaseSession(playerid)
 {
     if (!IsPlayerConnected(playerid)) return 0;
 
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
     g_DatabaseFailed[playerid] = true;
     g_RegistrationAwaitingConfirmation[playerid] = false;
     g_AuthPending[playerid] = false;
@@ -153,6 +174,7 @@ public OnPlayerConnect(playerid)
     g_DatabaseFailed[playerid] = false;
     g_RegistrationAwaitingConfirmation[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
+    ClearDatabaseQuery(playerid);
     g_BcryptOperation[playerid] = 0;
     g_LoginAttempts[playerid] = 0;
     g_AccountName[playerid][0] = EOS;
@@ -166,11 +188,16 @@ public OnPlayerConnect(playerid)
         return 1;
     }
 
-    new query[192];
+    new query[MAX_AUTH_QUERY_LENGTH];
     GetPlayerName(playerid, g_AccountName[playerid], MAX_PLAYER_NAME);
     mysql_format(g_SQL, query, sizeof query,
         "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
         g_AccountName[playerid]);
+    if (!StoreDatabaseQuery(playerid, query, sizeof query))
+    {
+        FailDatabaseSession(playerid);
+        return 1;
+    }
     if (!mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
         playerid, g_SessionToken[playerid]))
     {
@@ -189,6 +216,7 @@ public OnPlayerDisconnect(playerid, reason)
     g_DatabaseFailed[playerid] = false;
     g_RegistrationAwaitingConfirmation[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
     g_BcryptOperation[playerid] = 0;
     g_StoredHash[playerid][0] = EOS;
     return 1;
@@ -200,6 +228,7 @@ public OnAccountCheck(playerid, sessionToken)
     if (g_DatabaseFailed[playerid]) return 1;
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
 
     if (cache_num_rows() > 0)
     {
@@ -240,7 +269,7 @@ public OnAccountCheck(playerid, sessionToken)
  */
 public OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle)
 {
-    #pragma unused error, query, handle
+    #pragma unused error, handle
 
     // Ignore failures from unrelated database features; only auth callbacks
     // may invalidate pending authentication sessions.
@@ -258,10 +287,13 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
     for (new playerid = 0; playerid < MAX_PLAYERS; playerid++)
     {
         if (IsPlayerConnected(playerid) && g_DatabasePending[playerid] &&
-            g_DatabaseOperation[playerid] == failedOperation)
+            g_DatabaseOperation[playerid] == failedOperation &&
+            g_DatabaseQuery[playerid][0] != EOS &&
+            strcmp(g_DatabaseQuery[playerid], query, false) == 0)
         {
             g_DatabasePending[playerid] = false;
             g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+            ClearDatabaseQuery(playerid);
             g_DatabaseFailed[playerid] = true;
             g_RegistrationAwaitingConfirmation[playerid] = false;
             g_AuthPending[playerid] = false;
@@ -340,7 +372,7 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
     if (!IsCurrentSession(targetid, sessionToken) || playerid != targetid) return 1;
     if (!FinishBcryptOperation(targetid, BCRYPT_OPERATION_HASH)) return 1;
 
-    new passwordHash[ACCOUNT_HASH_LENGTH], query[512];
+    new passwordHash[ACCOUNT_HASH_LENGTH], query[MAX_AUTH_QUERY_LENGTH];
     bcrypt_get_hash(passwordHash, sizeof passwordHash);
     if (passwordHash[0] == EOS)
     {
@@ -356,6 +388,11 @@ public OnPasswordHashed(playerid, hashid, targetid, sessionToken)
     g_AuthPending[targetid] = true;
     g_DatabasePending[targetid] = true;
     g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;
+    if (!StoreDatabaseQuery(targetid, query, sizeof query))
+    {
+        FailDatabaseSession(targetid);
+        return 1;
+    }
     if (!mysql_tquery(g_SQL, query, "OnAccountRegistered", "ii",
         targetid, sessionToken))
     {
@@ -371,16 +408,22 @@ public OnAccountRegistered(playerid, sessionToken)
     if (g_DatabaseFailed[playerid]) return 1;
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
 
     if (cache_affected_rows() > 0)
     {
         g_RegistrationAwaitingConfirmation[playerid] = true;
-        new query[192];
+        new query[MAX_AUTH_QUERY_LENGTH];
         mysql_format(g_SQL, query, sizeof query,
             "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
             g_AccountName[playerid]);
         g_DatabasePending[playerid] = true;
         g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
+        if (!StoreDatabaseQuery(playerid, query, sizeof query))
+        {
+            FailDatabaseSession(playerid);
+            return 1;
+        }
         if (!mysql_tquery(g_SQL, query, "OnAccountCheck", "ii",
             playerid, sessionToken))
         {
