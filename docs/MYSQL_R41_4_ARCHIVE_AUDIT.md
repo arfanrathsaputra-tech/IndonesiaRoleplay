@@ -49,3 +49,24 @@ BlueG R41-4 is an older release. Its published repository instructions describe 
 ## Current project boundary
 
 No production files are changed by this procedure. Do not upload the archive or plugin, edit BR9LO configuration, run migrations, restart the BR9LO server, or touch the legacy Lemehost server as part of this audit.
+
+
+## Official asset retrieval (optional)
+
+The official R41-4 GitHub release exposes both Linux Debian archives:
+- `mysql-R41-4-Debian-static.tar.gz`
+- `mysql-R41-4-Debian.tar.gz`
+
+The release API currently publishes no SHA-256 digest for either asset. Therefore, the helper below records a locally computed SHA-256 for repeatability but cannot claim that it matches an independently published upstream digest. Download only from the official release URL and preserve the local digest with the file.
+
+From the repository root in Termux:
+
+```sh
+pkg install bash curl coreutils tar unzip file binutils
+MYSQL_INSPECTOR="$PWD/tools/inspect-mysql-r41-4.sh" \
+  bash tools/fetch-mysql-r41-4-assets.sh
+```
+
+The helper downloads both official Debian variants, prints their local hashes, and invokes the read-only archive inspector. The static and dynamic variants are compared separately; neither is automatically selected for deployment. The static label does not mean the whole plugin has no shared-library dependencies.
+
+Official release metadata: https://github.com/pBlueG/SA-MP-MySQL/releases/tag/R41-4
