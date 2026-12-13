@@ -70,3 +70,20 @@ MYSQL_INSPECTOR="$PWD/tools/inspect-mysql-r41-4.sh" \
 The helper downloads both official Debian variants, prints their local hashes, and invokes the read-only archive inspector. The static and dynamic variants are compared separately; neither is automatically selected for deployment. The static label does not mean the whole plugin has no shared-library dependencies.
 
 Official release metadata: https://github.com/pBlueG/SA-MP-MySQL/releases/tag/R41-4
+
+
+## CI archive findings (2026-12-13)
+
+Both official R41-4 Debian Linux archives were downloaded in GitHub Actions and inspected with `file` and `readelf`. Neither archive's GitHub release metadata provides a published SHA-256 digest. The values below are therefore CI-observed download hashes for traceability, not upstream-authenticated checksums.
+
+| Official archive | CI-observed SHA-256 | Plugin ELF | Dynamic dependency distinction |
+|---|---|---|---|
+| `mysql-R41-4-Debian-static.tar.gz` | `2e24aabfb7d674a454961e341a7df219f65069d273c44d4323e5199a59f135be` | ELF32 / Intel 80386 | `log-core.so`, `librt.so.1`, `libstdc++.so.6`, `libm.so.6`, `libgcc_s.so.1`, `libc.so.6`, `ld-linux.so.2`; no `libmysqlclient.so.18` entry |
+| `mysql-R41-4-Debian.tar.gz` | `b630b983813682ae09870a78d1e03c797099f39ae8a73ba14a8a574b59278fd9` | ELF32 / Intel 80386 | Same baseline dependencies plus `libmysqlclient.so.18` |
+
+Both packages include `log-core.so`. The static package is therefore only static with respect to the MySQL client dependency; it is not a fully self-contained binary. The static archive is the better candidate for a disposable Linux x86 loader test because it avoids the explicit `libmysqlclient.so.18` dependency. This is a test-priority decision only, not production approval.
+
+The inspection completed successfully in CI run:
+https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49058391010
+
+Remaining gates: inspect open.mp and BCrypt ELF dependencies, verify runtime loader resolution in a disposable Linux x86 environment, load plugins under the exact open.mp version, confirm native registration, then run database TLS and authentication scenarios. No plugin was loaded in this CI run.
