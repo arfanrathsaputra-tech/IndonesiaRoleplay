@@ -112,3 +112,21 @@ The existing CI compile, plugin startup, and disposable MySQL probe remain separ
 ## Decision
 
 Do not select a candidate yet. Candidate A has an MIT license but a known delimiter-loss bug and requires a separately supplied RakClient. Candidate B (RakSAMP-cli) has a useful native Linux/dialog API but no declared license and exposes traffic-generation commands. Candidate C (samp-rakdriver) is Apache-2.0 and has a dialog-response bitstream helper, but that helper is not wired into an interactive test path. Resolve control-interface design, build reproducibility, encoding fidelity, and real open.mp round-trip evidence before choosing. Do not claim runtime authentication coverage, merge a harness integration, or change any production service based on this research alone.
+
+
+## Follow-up source and protocol review (2026-12-13)
+
+The Candidate A repository was rechecked at its current default-branch commit, `a4d7072c74b3fc4d7937f2db4f9483f9c4c71ec2`. Its repository declares MIT licensing. Its current README continues to restrict use to local or explicitly authorized servers and says the RakClient/server/compiler binaries are not bundled. This is useful provenance and safety guidance, but does not remove the protocol limitations below.
+
+The current source confirms the delimiter issue at both ends:
+
+- `mcp_gta_samp/remote.py` serializes command arguments with `"|".join(parts)`; its dialog wrapper passes the submitted input as the fourth argument.
+- `scripts/remote_control.luau` parses the queue with `string.gmatch(raw, "[^|]+")`. A pipe in a dialog input becomes a new field and the dialog handler reads only `args[4]`; empty fields are also omitted by this parser. The response channel is similarly assembled with `table.concat(out, "|")`.
+- The dialog handler calls `sampSendDialogResponse(did, btn, item, inp)`, so the response operation exists in source, but the bridge acknowledgement only means the local client script dispatched the call. The server-side `OnDialogResponse` marker remains the required proof.
+- `tests/test_remote.py` exercises a fake Python script-side queue handler using `raw.split("|")`. The inspected tests cover simple values and stale command IDs, but do not establish a live RakClient-to-open.mp dialog exchange or test delimiter/empty-field fidelity.
+
+Decision remains unchanged: Candidate A is the strongest currently inspected prototype, not an adopted dependency. Before use with password dialogs, replace or safely encode the control framing and add round-trip tests for pipe characters, empty values, Unicode/CP1251 conversion, maximum input length, and server-side callback correlation. Then prove the protocol against the pinned disposable open.mp server. Do not vendor the upstream project or its binaries into the default CI workflow at this stage.
+
+## Latest CI status
+
+PR #34 is merged into `staging`. Its post-merge push run [#49087812343](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49087812343) passed both jobs. PR run #49087770812 was cancelled and is superseded by the successful push run. These CI results still do not count as a dialog round-trip or pass any AUTH-01..AUTH-19 scenario.
