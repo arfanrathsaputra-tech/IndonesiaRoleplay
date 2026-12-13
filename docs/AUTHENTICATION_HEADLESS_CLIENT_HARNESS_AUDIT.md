@@ -143,3 +143,10 @@ This repository now contains `tools/headless_protocol.py` and unit tests in `tes
 The reference codec is intentionally only a local IPC contract and testable Python implementation. It is not yet integrated into Candidate A's upstream Python/Luau bridge, does not implement RakNet/RPC framing, and does not prove that a client can answer an open.mp dialog. Any Lua adapter must implement the same frame contract with strict delimiter-preserving parsing. Separately, the client adapter must convert UTF-8 text to the actual SA-MP wire encoding (CP1251 where required) without lossy substitution; unrepresentable characters must be rejected or handled by an explicitly documented test policy. Never log the submitted password.
 
 The CI unit test result is a protocol-codec unit-test gate only. It must not be counted as a dialog round-trip, player authentication result, or pass for AUTH-01..AUTH-19.
+
+
+## Latest CI status (PR #35)
+
+PR #35 was merged into `staging` on 2026-12-13. Its CI run [#49088068419](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49088068419) completed successfully in both jobs: Pawn compile/static validation and isolated Linux x86 plugin startup plus disposable MariaDB connectivity. That run predates the new Python IPC codec reference and therefore does not test it. The new branch adds a separate Python unit-test step; its result must be checked on the new PR before treating the codec implementation as validated.
+
+The successful #49088068419 run still does not execute a headless client, a live dialog response, BCrypt callbacks, or any AUTH-01..AUTH-19 scenario.
