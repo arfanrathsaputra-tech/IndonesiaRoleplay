@@ -5,7 +5,7 @@ umask 077
 CONFIG="${HOME}/.config/br9lo/termux.env"
 API=""
 
-die() { printf 'ERROR: %s\\n' "$*" >&2; exit 1; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "Install missing command: pkg install $2"; }
 
 setup() {
@@ -39,8 +39,8 @@ load_config() {
 }
 
 api() {
-  curl --fail --silent --show-error --connect-timeout 15 --max-time 120 \\
-    -H "Authorization: Bearer ${BR9LO_API_KEY}" \\
+  curl --fail --silent --show-error --connect-timeout 15 --max-time 120 \
+    -H "Authorization: Bearer ${BR9LO_API_KEY}" \
     -H "Accept: application/vnd.pterodactyl.v1+json" "$@"
 }
 
@@ -53,7 +53,7 @@ list_dir() {
   load_config
   api -G "$API/files/list" --data-urlencode "directory=${1:-/}" |
     jq -r '.data[] | [.attributes.is_file, (.attributes.size // 0), .attributes.name] | @tsv' |
-    awk -F '\\t' '{kind=($1=="true" ? "FILE" : "DIR "); printf "%-5s %10s  %s\\n",kind,$2,$3}'
+    awk -F '\t' '{kind=($1=="true" ? "FILE" : "DIR "); printf "%-5s %10s  %s\n",kind,$2,$3}'
 }
 
 read_file() {
@@ -84,7 +84,7 @@ upload_file() {
   load_config
   local localfile="${1:-}" remote_dir="${2:-/}" signed confirm
   [[ -f "$localfile" ]] || die "Usage: $0 upload /local/file /target-folder"
-  printf 'Server: %s\\nTarget folder: %s\\nLocal file: %s\\n' "$BR9LO_SERVER_ID" "$remote_dir" "$localfile"
+  printf 'Server: %s\nTarget folder: %s\nLocal file: %s\n' "$BR9LO_SERVER_ID" "$remote_dir" "$localfile"
   echo "WARNING: this writes a file to the BR9LO server. Back up first."
   read -r -p "Type UPLOAD-BR9LO to continue: " confirm
   [[ "$confirm" == "UPLOAD-BR9LO" ]] || die "Upload cancelled"
