@@ -51,6 +51,9 @@ grep -Fq 'g_SessionToken[playerid]++;' "$source_file" || fail "session token is 
 grep -Fq 'g_DatabasePending[targetid] = true;' "$source_file" || fail "registration query pending state is not tracked"
 grep -Fq 'g_DatabaseOperation[playerid] == failedOperation' "$source_file" || fail "database errors are not scoped by operation type"
 grep -Fq 'g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;' "$source_file" || fail "registration operation state is not tracked"
+grep -Fq 'g_DatabaseOperation[playerid] = DB_OPERATION_NONE;' "$source_file" || fail "database operation state is not reset on callback or disconnect"
+grep -Fq 'same-operation requests may be rejected' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose same-operation query failure scope"
+! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
 pass "async database failure and session-reuse guardrails present"
 
 test -s docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "authentication runtime test plan missing"
