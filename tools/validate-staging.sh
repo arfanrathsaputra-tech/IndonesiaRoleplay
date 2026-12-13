@@ -132,4 +132,13 @@ grep -Fq "This does NOT prove Linux host ABI compatibility" tools/inspect-linux-
 grep -Fq "Termux runs Android-native programs using Android's Bionic" docs/TERMUX_LINUX_X86_ARTIFACT_INSPECTION.md || fail "Termux Android/Linux ABI limitation missing"
 pass "Termux artifact inspector syntax, pinned digests and no-execution boundaries present"
 
+test -s tools/fetch-mysql-r41-4-assets.sh || fail "MySQL R41-4 official asset downloader missing"
+bash -n tools/fetch-mysql-r41-4-assets.sh || fail "MySQL R41-4 asset downloader has invalid shell syntax"
+grep -Fq "mysql-R41-4-Debian-static.tar.gz" tools/fetch-mysql-r41-4-assets.sh || fail "official static MySQL asset pin missing"
+grep -Fq "mysql-R41-4-Debian.tar.gz" tools/fetch-mysql-r41-4-assets.sh || fail "official dynamic MySQL asset pin missing"
+grep -Fq "no upstream digest published" tools/fetch-mysql-r41-4-assets.sh || fail "MySQL upstream digest limitation missing"
+grep -Fq "unsafe archive path" tools/inspect-mysql-r41-4.sh || fail "MySQL archive path traversal check missing"
+grep -Fq "no published SHA-256 digest" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL upstream digest limitation not documented"
+pass "MySQL R41-4 official asset retrieval and archive safety checks present"
+
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
