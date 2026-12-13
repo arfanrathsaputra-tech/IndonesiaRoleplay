@@ -57,7 +57,7 @@ The official R41-4 GitHub release exposes both Linux Debian archives:
 - `mysql-R41-4-Debian-static.tar.gz`
 - `mysql-R41-4-Debian.tar.gz`
 
-The release API currently publishes no SHA-256 digest for either asset. Therefore, the helper below records a locally computed SHA-256 for repeatability but cannot claim that it matches an independently published upstream digest. Download only from the official release URL and preserve the local digest with the file.
+The release API currently publishes no published SHA-256 digest for either asset; no upstream SHA-256 digest is available for verification. Therefore, the helper below records a locally computed SHA-256 for repeatability but cannot claim that it matches an independently published upstream digest. Download only from the official release URL and preserve the local digest with the file.
 
 From the repository root in Termux:
 
