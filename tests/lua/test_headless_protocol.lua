@@ -59,7 +59,7 @@ test("reject invalid UTF-8 and NUL", function()
     equal(id, nil)
     id = protocol.decode_request("IRP1|REQ|x|dialog|1|%00")
     equal(id, nil)
-    local frame = protocol.encode_request("x", "dialog", { "before\x00after" })
+    local frame = protocol.encode_request("x", "dialog", { ("before" .. string.char(0) .. "after") })
     equal(frame, nil)
 end)
 
