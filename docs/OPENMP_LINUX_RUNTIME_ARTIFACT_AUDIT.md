@@ -54,3 +54,15 @@ The official open.mp v1.6.7.3218 release notes mention an OpenSSL upgrade to 3.0
 - Do not modify production `config.json`, install plugins, change database settings, run SQL migrations, or restart the server.
 - Keep the existing GunGame mode active.
 - Runtime packaging remains blocked until a separate disposable Linux x86 environment and database are available and all authentication runtime tests pass.
+
+
+## CI Linux x86 ELF inspection results (2026-12-13)
+
+GitHub Actions downloaded and inspected the pinned official archives without executing any ELF files:
+- open.mp v1.6.7.3218: all 26 ELF objects found in the Linux x86 package reported ELF32 / Intel 80386; the server executable is also ELF32 / Intel 80386.
+- samp-bcrypt 0.4.2: `plugins/samp_bcrypt.so` is ELF32 / Intel 80386. Its reported dynamic dependencies are `libgcc_s.so.1`, `libpthread.so.0`, `libdl.so.2`, `libc.so.6`, and `ld-linux.so.2`.
+- The archive SHA-256 values matched the published digests recorded earlier in this audit.
+
+CI run: https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49058474385
+
+These findings establish architecture consistency only. They do not establish that the binaries load on the intended host, that plugin APIs are compatible, or that the MySQL connection and TLS settings work.
