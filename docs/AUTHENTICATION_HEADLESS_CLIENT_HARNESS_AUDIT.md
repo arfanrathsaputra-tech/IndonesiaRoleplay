@@ -157,3 +157,14 @@ The successful #49088068419 run still does not execute a headless client, a live
 A Lua 5.1-compatible module, `tools/headless_protocol.lua`, and standalone tests, `tests/lua/test_headless_protocol.lua`, now mirror the Python `IRP1` framing contract. The Lua parser explicitly preserves empty fields, validates percent escapes and UTF-8 byte sequences, rejects NUL, and enforces the same frame/field/argument bounds. A golden request frame checks the exact percent-encoded representation shared with Python. CI installs Lua 5.1 and runs these tests separately from the Python unit suite.
 
 This improves confidence that a future LuaJIT/Luau-side adapter can implement the same local IPC framing. It still is not connected to Candidate A's queue or a RakSAMP process. CI must pass both language suites before the codec reference is considered consistent; neither suite proves server receipt of a dialog response.
+
+
+## Official server-side dialog callback evidence
+
+The open.mp server implementation dispatches its dialog response event to Pawn's `OnDialogResponse` with the player ID, dialog ID, response button, list item, and input text. This confirms why a harness must observe a server-side callback marker: a local `sendDialogResponse` return or IPC acknowledgement is not sufficient. References: [open.mp DialogEvents implementation](https://github.com/openmultiplayer/open.mp/blob/master/Server/Components/Pawn/Scripting/Dialog/Events.hpp) and [official omp_dialog callback declaration and parameter documentation](https://github.com/openmultiplayer/omp-stdlib/blob/master/omp_dialog.inc).
+
+## Latest CI status (PR #36)
+
+CI run [#49089673131](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49089673131) passed both jobs. The compile job passed repository/static validation, **15 Python IPC codec tests**, **7 Lua 5.1 IPC codec tests**, Pawn compilation, disposable probe compilation, AMX verification, and build-artifact upload. The Linux x86 job started open.mp with the pinned plugins and passed the disposable MariaDB R41-4 asynchronous `SELECT 1` probe, then cleaned up the temporary environment.
+
+These are CI and local IPC framing checks only. No headless client was connected; the test dialog fixture was compiled but no client answered it. The run does not establish RakNet client compatibility, CP1251 round-trip fidelity, BCrypt callback behavior, or any AUTH-01..AUTH-19 result. PR #36 remains a draft and is not merged.
