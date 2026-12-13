@@ -82,6 +82,8 @@ grep -Fq "DIALOG_PROBE_RESPONSE_RECEIVED" tests/pawn/dialog-roundtrip-probe.pwn 
 grep -Fq "Never log inputtext" tests/pawn/dialog-roundtrip-probe.pwn || fail "dialog probe must protect submitted input"
 grep -Fq "sampSendDialogResponse" docs/AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md || fail "headless client dialog response evidence missing"
 grep -Fq "Do not add the candidate MCP bridge" docs/AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md || fail "unverified headless client CI adoption gate missing"
+grep -Fq "RakSAMP-cli" docs/AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md || fail "third headless client candidate audit missing"
+grep -Fq 'network["use_omp_encryption"] = False' tools/linux-x86-runtime-smoke.sh || fail "disposable protocol compatibility mode must be explicit"
 grep -Fq "Only the exact session/request associated with the failed tagged SQL" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "AUTH-10 per-request isolation expectation missing"
 test -s docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS security audit missing"
 grep -Fq "ssl_enable" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must document R41-4 INI SSL support"
