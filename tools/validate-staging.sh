@@ -101,6 +101,11 @@ grep -Fq "2920b9dd4d6c64ddbd5c695db03e892b12b4dbc688f5128655027a1a313dc423" docs
 grep -Fq "not approved for adoption yet" docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "R42 adoption gate missing"
 grep -Fq "ELF class/machine" docs/MYSQL_R42_OPENMP_COMPATIBILITY_AUDIT.md || fail "R42 binary inspection gate missing"
 pass "MySQL R42 compatibility and no-production-migration gates present"
+test -s docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "mysql_samp Rust plugin evaluation missing"
+grep -Fq "GPL-3.0" docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "mysql_samp license review gate missing"
+grep -Fq "mysql_connect_file" docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "R41-4 migration compatibility analysis missing"
+grep -Fq "Do not adopt mysql_samp v1.4.1 now" docs/MYSQL_SAMP_RUST_PLUGIN_EVALUATION.md || fail "mysql_samp adoption safety gate missing"
+pass "mysql_samp Rust plugin compatibility and license gates present"
 
 test -s tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper missing"
 bash -n tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper has invalid shell syntax"
