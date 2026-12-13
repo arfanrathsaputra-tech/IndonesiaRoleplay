@@ -9,7 +9,7 @@ OPENMP_SHA256="0f7bfe70bb68ea780fe24a910b69412046e53d10feb65a9d4a9de8ff1f7f1329"
 BCRYPT_URL="https://github.com/Sreyas-Sreelal/samp-bcrypt/releases/download/0.4.2/samp-bcrypt-linux-x86.zip"
 BCRYPT_SHA256="c966a29bb6fd18f9e07d0e77d7f5281d4fa011ba5b858ad59bdf85cfbac7823f"
 
-for cmd in curl sha256sum tar unzip file readelf find awk; do
+for cmd in curl sha256sum tar unzip file readelf find awk grep; do
   command -v "$cmd" >/dev/null 2>&1 || {
     printf 'Missing command: %s\nInstall with: pkg install curl coreutils tar unzip file binutils findutils gawk\n' "$cmd" >&2
     exit 2
