@@ -75,6 +75,12 @@ for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 A
   grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
 done
 pass "all 17 authentication runtime scenarios are documented"
+test -s docs/ROLEPLAY_CORE_ARCHITECTURE.md || fail "roleplay architecture roadmap missing"
+grep -Fq "account owns multiple characters" docs/ROLEPLAY_CORE_ARCHITECTURE.md || fail "character/account separation missing"
+grep -Fq "idempotency key" docs/ROLEPLAY_CORE_ARCHITECTURE.md || fail "economic idempotency requirement missing"
+grep -Fq "Do not silently invent these rules" docs/ROLEPLAY_CORE_ARCHITECTURE.md || fail "gameplay decision gate missing"
+grep -Fq "Lemehost GunGame server" docs/ROLEPLAY_CORE_ARCHITECTURE.md || fail "legacy server safety boundary missing"
+pass "roleplay architecture and safety roadmap present"
 
 test -s tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper missing"
 bash -n tools/inspect-mysql-r41-4.sh || fail "MySQL archive inspection helper has invalid shell syntax"
