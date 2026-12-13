@@ -15,6 +15,11 @@ Gamemode roleplay untuk open.mp yang dikembangkan dengan Pawn.
 - [BR9LO read-only file inventory](.github/workflows/br9lo-readonly-check.yml): jalankan manual dari tab Actions untuk memeriksa metadata file/folder BR9LO serta membaca `server.cfg` secara terbatas. Hanya direktif non-rahasia dalam allowlist yang ditampilkan; password, pengaturan database, dan isi file lain tidak dicetak. Secret yang dibutuhkan: `BR9LO_CLIENT_API_KEY` (Client API key dengan izin baca server dan file). Workflow tidak menulis, menghapus, atau memindahkan file maupun mengubah server.
 - [Build staging](.github/workflows/build-staging.yml): compile dan unggah artifact AMX untuk review, tanpa deployment.
 - [SFTP production](.github/workflows/deploy-sftp.yml): safety-locked; tidak melakukan upload.
+- [Validate BR9LO Termux helper](.github/workflows/validate-br9lo-termux.yml): memeriksa sintaks Bash, ShellCheck, dan output bantuan helper.
+
+## Akses BR9LO melalui Termux
+
+Helper tersedia di [tools/br9lo-termux.sh](tools/br9lo-termux.sh). Jalankan `termux-setup-storage` di Termux untuk izin penyimpanan Android, lalu `bash tools/br9lo-termux.sh setup`. Isi API key secara lokal di `~/.config/br9lo/termux.env`; jangan kirim token ke chat atau commit ke Git. Perintah upload memerlukan konfirmasi manual dan hanya boleh dipakai setelah backup. Helper tidak menghapus file, mengubah konfigurasi, mengimpor SQL, atau restart server.
 
 ## Setup dan keselamatan
 
