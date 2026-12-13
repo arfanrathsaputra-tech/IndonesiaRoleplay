@@ -60,6 +60,9 @@ grep -Fq 'g_DatabaseOperation[playerid] == failedOperation' "$source_file" || fa
 grep -Fq 'g_DatabaseOperation[targetid] = DB_OPERATION_ACCOUNT_REGISTER;' "$source_file" || fail "registration operation state is not tracked"
 grep -Fq 'g_DatabaseOperation[playerid] = DB_OPERATION_NONE;' "$source_file" || fail "database operation state is not reset on callback or disconnect"
 grep -Fq 'stock FailDatabaseSession(playerid)' "$source_file" || fail "immediate database enqueue failure handler missing"
+grep -Fq 'g_RegistrationAwaitingConfirmation[playerid] = true;' "$source_file" || fail "registration confirmation is not deferred until account readback"
+grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
+! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
 test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 3 || fail "all three authentication query enqueue results must be checked"
 grep -Fq 'all same-operation pending sessions may be rejected' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose same-operation query failure scope"
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
@@ -71,7 +74,7 @@ grep -Fq "ssl_enable" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "databas
 grep -Fq "ssl_ca_file" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must document CA configuration"
 grep -Fq "no database TLS handshake has been tested" docs/AUTHENTICATION_DATABASE_TLS_AUDIT.md || fail "database TLS audit must disclose missing runtime evidence"
 grep -Fq "AUTH-14 remains blocked" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must block unverified database TLS"
-for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14 AUTH-15 AUTH-16 AUTH-17; do
+for test_id in AUTH-01 AUTH-02 AUTH-03 AUTH-04 AUTH-05 AUTH-06 AUTH-07 AUTH-08 AUTH-09 AUTH-10 AUTH-11 AUTH-12 AUTH-13 AUTH-14 AUTH-15 AUTH-16 AUTH-17 AUTH-18; do
   grep -Fq "$test_id" docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime test plan missing $test_id"
 done
 pass "all 17 authentication runtime scenarios are documented"
