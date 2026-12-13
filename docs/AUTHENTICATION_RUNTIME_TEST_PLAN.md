@@ -3,6 +3,8 @@
 Status: planned; no runtime test has been executed by this document.
 Last reviewed: 2026-12-13
 
+Registration success is reported only after the follow-up account SELECT returns the newly stored hash. An INSERT acknowledgement alone is not presented as completed registration; AUTH-18 verifies fail-closed behavior if the follow-up read fails.
+
 ## Scope and safety
 
 Run only on an isolated disposable open.mp staging instance with a dedicated test database and test accounts. Do not point tests at BR9LO production or Lemehost. Take and verify a database backup before destructive test cases. Do not place credentials, connection strings, password values, or full SQL statements in test logs.
@@ -50,6 +52,7 @@ The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the 
 | AUTH-15 | BCrypt native rejects dispatch immediately | Authentication fails closed; no player remains pending | Client result and redacted server log |
 | AUTH-16 | BCrypt worker does not deliver a callback before the 30-second deadline | Player is disconnected; a callback arriving later cannot authenticate or mutate the session | Controlled plugin test and client result |
 | AUTH-17 | Player disconnects and the player slot is reused while BCrypt is pending | Timeout and late callback from the old session do not affect the new session | Two-client reconnect test |
+| AUTH-18 | Registration INSERT succeeds but the follow-up account SELECT fails or returns no row | No registration-success message is shown; the session fails closed | Controlled query failure, redacted error code and client result |
 
 Implementation note: samp-bcrypt 0.4.2 returns a boolean from the native dispatch path. Its worker logs an internal `hash`/`verify` error without sending a callback. The gamemode therefore checks native dispatch results and applies a 30-second fail-closed timeout. This timeout is a defensive bound, not proof that the plugin worker completed successfully; verify it against the exact runtime binary under load.
 
