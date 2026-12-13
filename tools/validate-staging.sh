@@ -149,4 +149,13 @@ grep -Fq "libmysqlclient.so.18" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL
 grep -Fq "This is a test-priority decision only" docs/MYSQL_R41_4_ARCHIVE_AUDIT.md || fail "MySQL static package must remain non-production candidate"
 pass "MySQL R41-4 official asset retrieval, ELF findings and archive safety checks present"
 
+test -s tools/linux-x86-runtime-smoke.sh || fail "Linux x86 runtime smoke helper missing"
+bash -n tools/linux-x86-runtime-smoke.sh || fail "Linux x86 runtime smoke helper has invalid shell syntax"
+test -s docs/LINUX_X86_RUNTIME_SMOKE_TEST.md || fail "Linux x86 runtime smoke scope document missing"
+grep -Fq "libatomic1:i386" .github/workflows/build-staging.yml || fail "32-bit runtime dependency installation missing"
+grep -Fq "linux_x86_runtime_smoke" .github/workflows/build-staging.yml || fail "isolated Linux x86 runtime smoke job missing"
+grep -Fq "mysql_static" tools/linux-x86-runtime-smoke.sh || fail "static MySQL plugin load check missing"
+grep -Fq "samp_bcrypt" tools/linux-x86-runtime-smoke.sh || fail "BCrypt plugin load check missing"
+grep -Fq "ephemeral Ubuntu GitHub Actions runner" docs/LINUX_X86_RUNTIME_SMOKE_TEST.md || fail "runtime smoke isolation scope missing"
+pass "isolated Linux x86 runtime smoke job and safety documentation present"
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
