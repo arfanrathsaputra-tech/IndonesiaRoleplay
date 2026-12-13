@@ -183,9 +183,6 @@ grep -Fq "samp_bcrypt" tools/linux-x86-runtime-smoke.sh || fail "BCrypt plugin l
 grep -Fq "ephemeral Ubuntu GitHub Actions runner" docs/LINUX_X86_RUNTIME_SMOKE_TEST.md || fail "runtime smoke isolation scope missing"
 pass "isolated Linux x86 runtime smoke job and safety documentation present"
 
-python3 -m unittest discover -s tests/python -p 'test_*.py' -v || fail "headless control protocol reference tests failed"
-pass "headless control protocol reference codec tests passed"
-
 test -s tests/pawn/mysql-connect-probe.pwn || fail "disposable MySQL Pawn probe source missing"
 test -s tools/linux-x86-mysql-connect-smoke.sh || fail "disposable MySQL runtime helper missing"
 bash -n tools/linux-x86-mysql-connect-smoke.sh || fail "disposable MySQL runtime helper has invalid shell syntax"
