@@ -79,7 +79,7 @@ test -s docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "authentication runtime
 test -s docs/AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md || fail "headless authentication client harness audit missing"
 test -s tests/pawn/dialog-roundtrip-probe.pwn || fail "disposable dialog protocol probe source missing"
 test -s tools/headless_protocol.py || fail "headless control protocol reference codec missing"
-test -s tests/python/test_headless_protocol.py || fail "headless control protocol unit tests missing"
+test -s tests/python/test_headless_protocol.py || fail "headless control protocol unit tests missing"\ntest -s tools/headless_protocol.lua || fail "LuaJIT-compatible headless protocol codec missing"\ntest -s tests/lua/test_headless_protocol.lua || fail "Lua headless protocol tests missing"\ngrep -Fq "local function split_frame" tools/headless_protocol.lua || fail "Lua protocol parser must preserve empty fields"\ngrep -Fq "local function valid_utf8" tools/headless_protocol.lua || fail "Lua protocol UTF-8 validation missing"\ngrep -Fq "golden request frame and delimiter/empty preservation" tests/lua/test_headless_protocol.lua || fail "Lua golden frame test missing"
 grep -Fq "quote_from_bytes" tools/headless_protocol.py || fail "headless protocol percent-encoding implementation missing"
 grep -Fq 'frame.split("|")' tools/headless_protocol.py || fail "headless protocol parser must preserve empty fields"
 grep -Fq "test_round_trip_preserves_delimiters_empty_and_unicode" tests/python/test_headless_protocol.py || fail "headless protocol delimiter/empty/Unicode test missing"
