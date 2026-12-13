@@ -11,7 +11,7 @@ Run only on an isolated disposable open.mp staging instance with a dedicated tes
 
 The current CI job proves that the Pawn source compiles against pinned include files and produces an AMX artifact. It does not prove that Linux plugin binaries load, native bindings resolve, MySQL connects, BCrypt callbacks work under load, or players can complete authentication in-game.
 
-Separate evidence now exists for Linux x86 plugin startup and a disposable MariaDB connectivity probe: [CI run #79](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49073901726). The latter proves that BlueG MySQL R41-4 can connect through `mysql_connect_file` and complete an asynchronous `SELECT 1` on the CI runner. It does not prove the account schema, BCrypt callbacks, or any player authentication scenario. Keep all AUTH-01..AUTH-19 statuses unpassed until those scenarios are executed with a controlled client harness.
+Separate evidence now exists for Linux x86 plugin startup and a disposable MariaDB connectivity probe: [CI run #79](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49073901726). The later isolated smoke run also proves that the pinned MySQL R41-4 and samp-bcrypt plugins load in the disposable Linux x86 runner and that R41-4 can connect to disposable MariaDB and complete asynchronous `SELECT 1`. These checks do not prove the account schema, BCrypt callbacks, or any player authentication scenario. Keep all AUTH-01..AUTH-19 statuses unpassed until those scenarios are executed with a controlled client harness. The current harness research and candidate evaluation are recorded in `AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md`.
 
 ## Dependency and ABI gate
 
@@ -41,7 +41,7 @@ The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the 
 | AUTH-07 | Account SELECT fails (invalid table/permission or controlled DB outage) | Fail closed; no registration dialog; no login | Redacted error code and client result |
 | AUTH-08 | Registration INSERT fails | No success message; no authenticated session | Redacted error code and DB row count |
 | AUTH-09 | Player disconnects while query is pending, then slot is reused | Stale callback must not affect the new player session | Server log and two-client result |
-| AUTH-10 | Several players authenticate while one auth query fails | Only sessions pending the same query operation are rejected; sessions waiting on a different operation remain unaffected | Per-client results and operation-state logs |
+| AUTH-10 | Several players authenticate while one auth query fails | Only the exact session/request associated with the failed tagged SQL is rejected; other concurrent requests continue unaffected | Per-client results, tagged-query correlation evidence and operation-state logs |
 | AUTH-11 | Database becomes unavailable, then recovers | New sessions fail closed during outage; recovery behavior is understood and repeatable | Redacted server logs and connection checks |
 | AUTH-12 | Repeated login/registration dialog submissions | No overlapping hash/query operation or state corruption | Server log and client result |
 | AUTH-13 | Password hash storage | Encoded BCrypt hash fits VARCHAR(255); plaintext is never stored | Schema inspection without selecting hash values |
