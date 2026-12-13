@@ -9,15 +9,19 @@ Registration success is reported only after the follow-up account SELECT returns
 
 Run only on an isolated disposable open.mp staging instance with a dedicated test database and test accounts. Do not point tests at BR9LO production or Lemehost. Take and verify a database backup before destructive test cases. Do not place credentials, connection strings, password values, or full SQL statements in test logs.
 
-The current CI job proves that the Pawn source compiles against pinned include files and produces an AMX artifact. It does not prove that Linux plugin binaries load, native bindings resolve, MySQL connects, BCrypt callbacks work under load, or players can complete authentication in-game.
+CI evidence is split into separate gates:
 
-Separate evidence now exists for Linux x86 plugin startup and a disposable MariaDB connectivity probe: [CI run #79](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49073901726). The later isolated smoke run also proves that the pinned MySQL R41-4 and samp-bcrypt plugins load in the disposable Linux x86 runner and that R41-4 can connect to disposable MariaDB and complete asynchronous `SELECT 1`. These checks do not prove the account schema, BCrypt callbacks, or any player authentication scenario. Keep all AUTH-01..AUTH-19 statuses unpassed until those scenarios are executed with a controlled client harness. The current harness research and candidate evaluation are recorded in `AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md`.
+- [CI run #88](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49074630625) passed the compile/static-validation job and isolated Linux x86 runtime smoke job. The runtime log shows open.mp v1.6.7.3218 stayed alive, loaded MySQL R41-4 and samp-bcrypt, and reached its no-database fail-closed path.
+- [PR #34 CI run](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49075117617) passed both jobs. The runtime log shows MySQL R41-4 connected to disposable MariaDB and asynchronous `SELECT 1` returned `1`. Its compile job also compiled the disposable dialog-response fixture.
+
+These results prove plugin startup and a disposable database connectivity/query path. They do not prove the real account schema, BCrypt callbacks, TLS, dialog round-trip, or any player authentication scenario. Keep all AUTH-01..AUTH-19 statuses unpassed until those scenarios are executed with a controlled client harness. Current harness research and candidate evaluation are recorded in `AUTHENTICATION_HEADLESS_CLIENT_HARNESS_AUDIT.md`.
 
 ## Dependency and ABI gate
 
 Before launching the test server, record and verify:
 
 - Exact open.mp server release and Linux architecture.
+- Explicitly record `network.use_omp_encryption` for the disposable server. Start with `false` for legacy SA-MP protocol compatibility; test `true` separately only after the selected headless client demonstrates support.
 - Exact MySQL R41-4 Linux binary variant, architecture, and dynamic-library dependencies.
 - Exact samp-bcrypt 0.4.2 Linux binary variant, architecture, and dynamic-library dependencies.
 - Required runtime libraries available on the host.
