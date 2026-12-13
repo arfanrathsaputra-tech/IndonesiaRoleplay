@@ -10,6 +10,7 @@ on:
       - "includes/**"
       - "tools/**"
       - "tests/**"
+      - "docs/**"
       - ".github/workflows/build-staging.yml"
   push:
     branches:
@@ -219,6 +220,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: IndonesiaRoleplay-linux-x86-runtime-smoke-log
-          path: ${{ runner.temp }}/indonesiaroleplay-linux-x86-smoke/openmp-runtime-smoke.log
+          path: |
+            ${{ runner.temp }}/indonesiaroleplay-linux-x86-smoke/openmp-runtime-smoke.log
+            ${{ runner.temp }}/indonesiaroleplay-linux-x86-smoke/openmp-mysql-connect-smoke.log
           if-no-files-found: ignore
           retention-days: 7
