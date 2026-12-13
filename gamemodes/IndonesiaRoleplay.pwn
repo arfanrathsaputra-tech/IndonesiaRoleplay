@@ -26,6 +26,7 @@ new bool:g_LoggedIn[MAX_PLAYERS];
 new bool:g_AuthPending[MAX_PLAYERS];
 new bool:g_DatabasePending[MAX_PLAYERS];
 new bool:g_DatabaseFailed[MAX_PLAYERS];
+new bool:g_RegistrationAwaitingConfirmation[MAX_PLAYERS];
 new g_DatabaseOperation[MAX_PLAYERS];
 new g_BcryptOperation[MAX_PLAYERS];
 new g_LoginAttempts[MAX_PLAYERS];
@@ -52,6 +53,7 @@ stock FailDatabaseSession(playerid)
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
     g_DatabaseFailed[playerid] = true;
+    g_RegistrationAwaitingConfirmation[playerid] = false;
     g_AuthPending[playerid] = false;
     SendClientMessage(playerid, 0xE74C3CFF,
         "Layanan akun mengalami gangguan database. Silakan coba lagi nanti.");
@@ -149,6 +151,7 @@ public OnPlayerConnect(playerid)
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = true;
     g_DatabaseFailed[playerid] = false;
+    g_RegistrationAwaitingConfirmation[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
     g_BcryptOperation[playerid] = 0;
     g_LoginAttempts[playerid] = 0;
@@ -184,6 +187,7 @@ public OnPlayerDisconnect(playerid, reason)
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = false;
     g_DatabaseFailed[playerid] = false;
+    g_RegistrationAwaitingConfirmation[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
     g_BcryptOperation[playerid] = 0;
     g_StoredHash[playerid][0] = EOS;
@@ -206,10 +210,21 @@ public OnAccountCheck(playerid, sessionToken)
             Kick(playerid);
             return 1;
         }
+        if (g_RegistrationAwaitingConfirmation[playerid])
+        {
+            g_RegistrationAwaitingConfirmation[playerid] = false;
+            SendClientMessage(playerid, 0x2ECC71FF,
+                "Registrasi berhasil. Silakan login.");
+        }
         ShowLoginDialog(playerid, "Akun ditemukan. Masukkan password Anda:");
     }
     else
     {
+        if (g_RegistrationAwaitingConfirmation[playerid])
+        {
+            FailDatabaseSession(playerid);
+            return 1;
+        }
         ShowRegisterDialog(playerid);
     }
     return 1;
@@ -246,6 +261,7 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
             g_DatabasePending[playerid] = false;
             g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
             g_DatabaseFailed[playerid] = true;
+            g_RegistrationAwaitingConfirmation[playerid] = false;
             g_AuthPending[playerid] = false;
             SendClientMessage(playerid, 0xE74C3CFF,
                 "Layanan akun mengalami gangguan database. Silakan coba lagi nanti.");
@@ -356,7 +372,7 @@ public OnAccountRegistered(playerid, sessionToken)
 
     if (cache_affected_rows() > 0)
     {
-        SendClientMessage(playerid, 0x2ECC71FF, "Registrasi berhasil. Silakan login.");
+        g_RegistrationAwaitingConfirmation[playerid] = true;
         new query[192];
         mysql_format(g_SQL, query, sizeof query,
             "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
