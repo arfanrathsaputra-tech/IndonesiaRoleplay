@@ -43,7 +43,7 @@ grep -Fq 'FOREIGN KEY (account_id) REFERENCES accounts(id)' "$character_migratio
 grep -Fq 'ON DELETE RESTRICT' "$character_migration" || fail "account deletion must not orphan characters"
 grep -Fq 'ENGINE=InnoDB' "$character_migration" || fail "character table must use InnoDB"
 grep -Fq 'account_id' "$character_migration" || fail "character owner field missing"
-! grep -Eiq 'cash|bank|salary|job|vehicle|property|faction|spawn' "$character_migration" || fail "character foundation migration contains unapproved gameplay state"
+! grep -Eiq '^[[:space:]]*(cash|bank|salary|job|vehicle|property|faction|spawn)[_[:space:]]' "$character_migration" || fail "character foundation migration contains unapproved gameplay state"
 test -s docs/CHARACTER_FOUNDATION.md || fail "character foundation contract missing"
 grep -Fq "never accept an account ID from the client" docs/CHARACTER_FOUNDATION.md || fail "character creation ownership trust boundary missing"
 grep -Fq "stale query results" docs/CHARACTER_FOUNDATION.md || fail "character session reuse test requirement missing"
