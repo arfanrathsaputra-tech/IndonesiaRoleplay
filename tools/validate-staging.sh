@@ -85,7 +85,7 @@ grep -Fq 'g_RegistrationAwaitingConfirmation[playerid] = true;' "$source_file" |
 grep -Fq 'g_AuthPending[targetid] = true;' "$source_file" || fail "registration persistence does not hold the authentication lock"
 grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
 ! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
-test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 4 || fail "all four account/character query enqueue results must be checked"
+test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 5 || fail "all five account/character query enqueue results must be checked"
 grep -Fq 'appends a SQL comment containing the player ID and current session token' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose per-session SQL correlation"
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
 
@@ -95,6 +95,12 @@ grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' "$source_file" 
 grep -Fq 'strcmp(callback, "OnCharacterList", true) != 0' "$source_file" || fail "character-list query errors are not recognized"
 grep -Fq 'g_CharacterListIDs[playerid][slot] = characterID;' "$source_file" || fail "character display rows must retain database IDs"
 grep -Fq 'listitem >= g_CharacterListCount[playerid]' "$source_file" || fail "character list dialog index bounds missing"
+
+grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "selected character must be re-verified against authenticated account ownership"
+grep -Fq 'g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_VERIFY' "$source_file" || fail "character verification callback lacks operation-state guard"
+grep -Fq 'g_CharacterSpawnReady[playerid] = false;' "$source_file" || fail "character activation must not imply a configured spawn location"
+grep -Fq '|| !g_CharacterSpawnReady[playerid]' "$source_file" || fail "spawn callback must remain blocked until explicit spawn configuration"
+
 
 pass "async database failure and session-reuse guardrails present"
 
