@@ -30,7 +30,7 @@ fk_count="$("${mysql_cmd[@]}" -e "SELECT COUNT(*) FROM information_schema.KEY_CO
 "${mysql_cmd[@]}" <<'SQL'
 START TRANSACTION;
 INSERT INTO accounts (username, password_hash)
-VALUES ('__irp_ci_character_owner__', '$2b$12$ci-only-placeholder-hash');
+VALUES ('irp_ci_owner', '$2b$12$ci-only-placeholder-hash');
 SET @owner_id = LAST_INSERT_ID();
 INSERT INTO characters (account_id, character_name)
 VALUES (@owner_id, 'CI_Test_Character');
