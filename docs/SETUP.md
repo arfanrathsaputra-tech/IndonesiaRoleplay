@@ -1,69 +1,73 @@
-# IndonesiaRoleplay — setup and safe rollout
+# IndonesiaRoleplay — BR9LO setup and safe rollout
 
 ## Current maturity
 
-This repository is a development scaffold, not a production-ready roleplay server. A successful Pawn compile proves only that the source compiled against the selected include files. It does not prove that the AMX loads on the hosted server, that native plugins/components are compatible, that the database is reachable, or that gameplay is correct.
+This repository is a development scaffold, not a production-ready roleplay server. A successful Pawn compile proves only that the source compiled; it does not prove that the AMX loads on BR9LO, that native plugins are compatible, that the database is reachable, or that gameplay is complete.
 
-Current server protection rule: keep the existing GunGame mode active. Do not edit the live `config.json`, install plugins, upload a gamemode, import a database, or restart the production server without separate explicit approval.
+Production protection: do not edit the live configuration, install plugins, upload a gamemode, import SQL, change the startup command, or restart the production server without a separate explicit approval and a verified backup.
 
-## Repository contents
+## Verified BR9LO inventory (read-only)
 
-- `gamemodes/IndonesiaRoleplay.pwn`: development gamemode scaffold with asynchronous BCrypt authentication on `staging`.
-- `database/indonesiaroleplay.sql`: fresh-install account schema using a 255-character encoded hash field.
-- `database/migrations/001_password_hash_varchar.sql`: schema-only migration for existing installations.
-- `mysql.ini.example`: template to copy to the server root as `mysql.ini`, beside `config.json`.
-- `.github/workflows/build-staging.yml`: compile-only CI for the `staging` branch; it does not deploy.
-- `.github/workflows/deploy-sftp.yml`: production SFTP workflow is safety-locked (`if: false`) and requires the `production` GitHub Environment.
-- `.github/workflows/br9lo-readonly-check.yml`: manual read-only inventory and allowlisted `server.cfg` inspection workflow.
+The latest successful BR9LO inventory run found an older SA-MP runtime and no `plugins/` directory, no `IndonesiaRoleplay.amx`, no `mysql.ini`, and no open.mp runtime. Its `server.cfg` reported `gamemode0 grandlarc 1`.
 
-## Required runtime dependencies
+This conflicts with the earlier requirement to preserve GunGame. Treat the active mode as unresolved until the owner confirms whether GunGame is installed elsewhere or whether `grandlarc` is the intended active mode. Do not replace either mode based on assumptions.
 
-The Pawn source compiles against:
+The inventory workflow only reads server metadata, directory listings, and allowlisted non-secret config fields. It does not prove write or power permissions.
 
+## Source and runtime dependencies
+
+Pawn source currently compiles against:
 - open.mp standard include pinned in CI.
 - BlueG MySQL R41-4 include/API.
 - samp-bcrypt 0.4.2 include/API.
 
-The matching native Linux plugin binaries are also required at runtime. CI downloads includes only; it does not install or validate either plugin on a server. Verify Linux architecture, open.mp compatibility, shared-library dependencies, and checksums before staging installation.
+The matching native Linux plugins are separate runtime dependencies. CI #131 confirmed that open.mp Linux x86, BlueG MySQL R41-4 and samp-bcrypt 0.4.2 load in a disposable Linux runner, and that MySQL R41-4 can run a disposable `SELECT 1` against MariaDB. This is not proof of BR9LO container compatibility.
 
-Ask Lemehost to confirm in writing:
+Official open.mp Linux installation documentation specifies the Linux x86 package and required 32-bit libraries (`libc6:i386`, `libatomic1:i386`). The BlueG MySQL R41-4 build configuration also forces `-m32` on Unix, so a 64-bit-only plugin/runtime combination is not interchangeable. Confirm the exact BR9LO egg/container architecture, libc and shared-library availability, runtime version, and plugin ABI before copying native binaries. Keep legacy `.so` plugins in `plugins/`; open.mp components belong in `components/` as documented by open.mp.
 
-1. Whether this exact game-server plan includes MariaDB/MySQL or permits an external MariaDB/MySQL database.
-2. The database engine and version, hostname, port, TLS support, and whether outbound TCP from the game server is permitted.
-3. Whether the database firewall requires the game server's outbound IP to be allowlisted.
-4. Whether the host permits BlueG SA-MP-MySQL R41-4 Linux plugin support and which exact binary/architecture is supported.
-5. Whether the open.mp server runtime is 32-bit or 64-bit and which plugin ABI it accepts.
+## Database requirements
 
-The current source uses the BlueG SA-MP-MySQL R41-4 API and MariaDB/MySQL-style SQL. PostgreSQL-only and MongoDB-only services are not drop-in replacements.
+The source uses BlueG SA-MP-MySQL R41-4 and MariaDB/MySQL-style SQL. PostgreSQL-only and MongoDB-only services are not drop-in replacements.
 
-## open.mp plugin and configuration compatibility
+Before staging, obtain from BR9LO:
+1. Database engine and exact version.
+2. Hostname, port, database name, username and password delivery method.
+3. Whether the game container can reach the database over TCP.
+4. TLS requirements and outbound IP allowlisting requirements.
+5. Whether the plan includes a database service or requires an external database.
 
-The Pawn include used at compile time is not the runtime plugin. Legacy plugins are loaded from `plugins/` and open.mp components from `components/`; follow the schema shipped with the actual server version. Do not replace the production configuration wholesale with a sample from a different server version.
+Keep the real `mysql.ini` private on the server root beside the runtime config. Never commit credentials or paste API/database keys into chat.
 
-The existing production configuration uses legacy top-level fields. Back it up and verify its schema before any approved edit.
+## Configuration
+
+The server inventory exposed a legacy `server.cfg`. open.mp configuration formats vary by runtime version. Back up the complete current configuration and consult the schema shipped with the exact runtime. Do not overwrite it with an unrelated sample `config.json`.
 
 ## Authentication limitations
 
-The staging source uses BCrypt through samp-bcrypt 0.4.2 and session tokens for asynchronous callbacks. It still needs integration tests for plugin callback behavior, database errors, duplicate-registration races, session reuse, rate limiting, and operational recovery.
+The staging source is an authentication scaffold using BCrypt. It still needs integration tests for callback behavior, database errors, duplicate-registration races, session reuse, rate limiting, and recovery. It is not a complete roleplay gamemode: character selection, jobs, economy, vehicles, properties, factions, administration, and other RP systems remain to be implemented.
 
-The former SHA-256 password flow is not suitable for public password storage. Existing SHA-256 hashes cannot be converted to BCrypt without plaintext passwords. Back up the database first, alter the column using the migration file, and require a password reset/re-registration flow for legacy accounts.
-
-Do not implement a custom Pawn cryptographic routine. Use a supported slow password-hashing library, unique per-account salts, constant-time verification, input limits, and a migration strategy.
+Legacy SHA-256 password hashes cannot be converted to BCrypt without the original plaintext passwords. Any migration requires a database backup and a password reset/re-registration plan.
 
 ## Safe validation sequence
 
-1. Record the exact open.mp server version/build, operating system, CPU architecture, and configuration schema from the Lemehost panel and startup log.
-2. Confirm MariaDB/MySQL availability and network reachability.
-3. Test the exact runtime database plugin binary on a separate staging instance.
-4. Import the SQL schema into a non-production database.
-5. Test startup, plugin loading, database outage, registration, duplicate registration, correct/incorrect login, reconnect, disconnect during a pending query, slot reuse, server restart, and recovery.
-6. Back up the complete production configuration and current GunGame files before an approved deployment.
-7. Deploy only after staging validation. A successful SFTP transfer does not prove the AMX, plugins, database, or gameplay work.
+1. Confirm exact BR9LO runtime/container architecture and startup configuration.
+2. Back up all existing server files and database.
+3. Confirm whether GunGame or grandlarc is the intended active mode.
+4. Confirm MariaDB/MySQL availability and network reachability.
+5. Install and test runtime/plugin binaries on an isolated staging server using the same BR9LO image/egg.
+6. Import SQL only into a disposable or staging database.
+7. Test plugin startup, DB outage, registration, duplicate registration, correct/incorrect login, reconnect, disconnect during a pending query, slot reuse, restart, and recovery.
+8. Only after successful tests and explicit production approval, plan a controlled cutover with rollback.
 
-## Deployment safety
+## BR9LO Client API
 
-- Keep `delete_remote_files: false`.
-- Do not mirror the entire server root.
-- Do not replace the active GunGame gamemode until the new mode passes isolated staging tests.
-- The current workflow uploads only a compiled AMX candidate; it does not install plugins, create a database, import SQL, upload `mysql.ini`, change the active gamemode, or restart the server.
-- Never place SFTP or database passwords in source files, workflow logs, chat, or committed configuration. Store deployment credentials only in GitHub Actions secrets and database credentials only in private server configuration.
+BR9LO's panel is at `https://panel.br9lo.com`. The Termux helper in `tools/br9lo-termux.sh` uses the Pterodactyl Client API. It requires the server identifier and a Client API key with the required file permissions. The API host is fixed to the official HTTPS panel host to prevent sending the key to an arbitrary configured host.
+
+The helper supports API identity check, directory listing, and upload with an interactive confirmation. It deliberately has no arbitrary file-content read or download command. Use the separate read-only inventory workflow for allowlisted, redacted configuration inspection. Grant only the minimum Client API permissions required for the task; the helper does not need delete, backup-delete, startup-update, or power-control permissions. It does not create backups, delete files, edit config, import SQL, change startup commands, or restart the server. Take and verify a hosting backup separately before any approved upload. An upload command succeeding is not proof that the server can load the uploaded AMX.
+
+## Security
+
+- Use minimum necessary API permissions; keep keys in a local Termux config file with mode 600.
+- Do not put API keys, database credentials, or real `mysql.ini` in Git.
+- Do not mirror the whole server root.
+- Keep production deployment workflows disabled until isolated validation and backup are complete.

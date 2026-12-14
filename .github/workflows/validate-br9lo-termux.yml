@@ -1,0 +1,34 @@
+name: Validate BR9LO Termux helper
+
+on:
+  pull_request:
+    paths:
+      - "tools/br9lo-termux.sh"
+      - ".github/workflows/validate-br9lo-termux.yml"
+  push:
+    branches:
+      - "docs/br9lo-openmp-rollout"
+    paths:
+      - "tools/br9lo-termux.sh"
+      - ".github/workflows/validate-br9lo-termux.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  shell-validation:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Bash syntax
+        run: bash -n tools/br9lo-termux.sh
+      - name: Run ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck --severity=style tools/br9lo-termux.sh
+      - name: Verify safe help output
+        run: |
+          bash tools/br9lo-termux.sh > /tmp/br9lo-helper-help.txt
+          grep -q "This script never deletes files" /tmp/br9lo-helper-help.txt
+          grep -q "termux-setup-storage" /tmp/br9lo-helper-help.txt

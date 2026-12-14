@@ -1,0 +1,174 @@
+name: Upload reviewed IndonesiaRoleplay AMX to BR9LO
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "Successful GitHub Actions staging build run ID"
+        required: true
+        type: string
+      confirm_upload:
+        description: "Confirm upload of the AMX file to /gamemodes/"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: br9lo-amx-upload
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Verify artifact and upload only if destination is absent
+    if: ${{ inputs.confirm_upload }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      PANEL_URL: https://panel.br9lo.com
+      SERVER_IDENTIFIER: "48d56631"
+      REMOTE_DIRECTORY: "/gamemodes/"
+      API_KEY: ${{ secrets.BR9LO_CLIENT_API_KEY }}
+      BUILD_RUN_ID: ${{ inputs.build_run_id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate staging run and credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Build run ID must be numeric."; exit 1; }
+          test -n "$API_KEY" || { echo "::error::Missing repository secret BR9LO_CLIENT_API_KEY."; exit 1; }
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, sys
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["BUILD_RUN_ID"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/actions/runs/{run_id}",
+              headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                       "Accept": "application/vnd.github+json",
+                       "X-GitHub-Api-Version": "2022-11-28"})
+          try:
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  run = json.load(response)
+          except urllib.error.HTTPError as exc:
+              sys.exit(f"Cannot inspect build run (HTTP {exc.code}).")
+          expected_name = "Build IndonesiaRoleplay (staging and PR validation)"
+          if run.get("name") != expected_name or run.get("path") != ".github/workflows/build-staging.yml":
+              sys.exit("Refusing upload: selected run is not the approved staging build workflow.")
+          if run.get("head_branch") != "staging":
+              sys.exit("Refusing upload: selected run was not built from staging.")
+          if run.get("status") != "completed" or run.get("conclusion") != "success":
+              sys.exit("Refusing upload: staging build did not complete successfully.")
+          if run.get("event") not in ("push", "workflow_dispatch"):
+              sys.exit("Refusing upload: unsupported build trigger.")
+          print("Verified staging build run:", run_id)
+          print("Commit:", run.get("head_sha", "unknown"))
+          PY
+
+      - name: Download staging artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: IndonesiaRoleplay-staging-build
+          path: ./release
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Validate the single permitted deployment file
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release/IndonesiaRoleplay.amx
+          # The artifact also contains disposable test AMX files. They are never deployed.
+          file release/IndonesiaRoleplay.amx
+          sha256sum release/IndonesiaRoleplay.amx
+          test "$(find release -maxdepth 1 -type f -name 'IndonesiaRoleplay.amx' | wc -l)" -eq 1
+
+      - name: Inspect destination and refuse to overwrite
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request, urllib.error, sys
+          base = os.environ["PANEL_URL"].rstrip("/")
+          server = os.environ["SERVER_IDENTIFIER"]
+          directory = os.environ["REMOTE_DIRECTORY"]
+          headers = {
+              "Authorization": "Bearer " + os.environ["API_KEY"],
+              "Accept": "application/vnd.pterodactyl.v1+json",
+              "User-Agent": "IndonesiaRoleplay-BR9LO-deploy/1.1",
+          }
+          query = urllib.parse.urlencode({"directory": directory})
+          url = f"{base}/api/client/servers/{server}/files/list?{query}"
+          req = urllib.request.Request(url, headers=headers)
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  payload = json.load(response)
+          except urllib.error.HTTPError as exc:
+              sys.exit(f"Cannot list {directory} on BR9LO (HTTP {exc.code}); no upload attempted.")
+          if not isinstance(payload.get("data"), list):
+              sys.exit("Unexpected BR9LO directory-list response; no upload attempted.")
+          entries = [item.get("attributes", {}) for item in payload["data"]]
+          existing = [item for item in entries
+                      if item.get("is_file") is True and item.get("name") == "IndonesiaRoleplay.amx"]
+          if existing:
+              sys.exit("SKIP: /gamemodes/IndonesiaRoleplay.amx already exists. Existing file was not changed.")
+          print("Destination is absent; directory listing succeeded.")
+          PY
+
+      - name: Upload the AMX file
+        shell: bash
+        run: |
+          set -euo pipefail
+          signed_url="$(curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
+            --connect-timeout 15 --max-time 60 \
+            -H "Authorization: Bearer ${API_KEY}" \
+            -H "Accept: application/vnd.pterodactyl.v1+json" \
+            --get --data-urlencode "directory=${REMOTE_DIRECTORY}" \
+            "${PANEL_URL}/api/client/servers/${SERVER_IDENTIFIER}/files/upload" | jq -er '.attributes.url')"
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
+            --connect-timeout 15 --max-time 600 \
+            -F "files=@release/IndonesiaRoleplay.amx" "${signed_url}" >/dev/null
+          echo "Upload request completed; metadata verification follows."
+
+      - name: Verify uploaded file metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request, pathlib, sys
+          base = os.environ["PANEL_URL"].rstrip("/")
+          server = os.environ["SERVER_IDENTIFIER"]
+          directory = os.environ["REMOTE_DIRECTORY"]
+          headers = {
+              "Authorization": "Bearer " + os.environ["API_KEY"],
+              "Accept": "application/vnd.pterodactyl.v1+json",
+              "User-Agent": "IndonesiaRoleplay-BR9LO-deploy/1.1",
+          }
+          query = urllib.parse.urlencode({"directory": directory})
+          url = f"{base}/api/client/servers/{server}/files/list?{query}"
+          req = urllib.request.Request(url, headers=headers)
+          with urllib.request.urlopen(req, timeout=30) as response:
+              payload = json.load(response)
+          found = next((item.get("attributes", {}) for item in payload.get("data", [])
+                        if item.get("attributes", {}).get("name") == "IndonesiaRoleplay.amx"
+                        and item.get("attributes", {}).get("is_file") is True), None)
+          expected = pathlib.Path("release/IndonesiaRoleplay.amx").stat().st_size
+          if found is None:
+              sys.exit("Verification failed: uploaded file is not listed.")
+          if found.get("size") != expected:
+              sys.exit(f"Verification failed: remote size {found.get('size')} != local size {expected}.")
+          print("Verified remote file:", found["name"])
+          print("Verified byte size:", found["size"])
+          print("No config, startup setting, SQL, other file, or power action was changed.")
+          PY
+
+      - name: Deployment scope reminder
+        if: always()
+        run: |
+          echo "This workflow deploys only /gamemodes/IndonesiaRoleplay.amx."
+          echo "It never overwrites an existing destination and never uploads test AMX files."
+          echo "Plugins, components, runtime binaries, config, and SQL remain blocked pending BR9LO compatibility checks."
