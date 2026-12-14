@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       build_run_id:
-        description: "Successful GitHub Actions run ID from the staging build"
+        description: "Successful GitHub Actions staging build run ID"
         required: true
         type: string
       confirm_upload:
-        description: "Confirm upload of IndonesiaRoleplay.amx to /gamemodes/ on BR9LO"
+        description: "Confirm upload of the AMX file to /gamemodes/"
         required: true
         type: boolean
         default: false
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   upload:
-    name: Verify staging artifact and upload one AMX file
+    name: Verify artifact and upload only if destination is absent
     if: ${{ inputs.confirm_upload }}
     runs-on: ubuntu-22.04
     timeout-minutes: 10
@@ -35,12 +35,12 @@ jobs:
       BUILD_RUN_ID: ${{ inputs.build_run_id }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Validate selected build run and BR9LO secret
+      - name: Validate staging run and credentials
         shell: bash
         run: |
           set -euo pipefail
           [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Build run ID must be numeric."; exit 1; }
-          test -n "$API_KEY" || { echo "::error::Add repository secret BR9LO_CLIENT_API_KEY."; exit 1; }
+          test -n "$API_KEY" || { echo "::error::Missing repository secret BR9LO_CLIENT_API_KEY."; exit 1; }
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error, sys
           repo = os.environ["GITHUB_REPOSITORY"]
@@ -55,17 +55,20 @@ jobs:
                   run = json.load(response)
           except urllib.error.HTTPError as exc:
               sys.exit(f"Cannot inspect build run (HTTP {exc.code}).")
+          expected_name = "Build IndonesiaRoleplay (staging and PR validation)"
+          if run.get("name") != expected_name or run.get("path") != ".github/workflows/build-staging.yml":
+              sys.exit("Refusing upload: selected run is not the approved staging build workflow.")
           if run.get("head_branch") != "staging":
-              sys.exit("Refusing upload: selected workflow run was not built from staging.")
+              sys.exit("Refusing upload: selected run was not built from staging.")
           if run.get("status") != "completed" or run.get("conclusion") != "success":
-              sys.exit("Refusing upload: selected staging build did not complete successfully.")
+              sys.exit("Refusing upload: staging build did not complete successfully.")
           if run.get("event") not in ("push", "workflow_dispatch"):
               sys.exit("Refusing upload: unsupported build trigger.")
-          print("Verified successful staging build:", run_id)
+          print("Verified staging build run:", run_id)
           print("Commit:", run.get("head_sha", "unknown"))
           PY
 
-      - name: Download the selected staging build artifact
+      - name: Download staging artifact
         uses: actions/download-artifact@v4
         with:
           name: IndonesiaRoleplay-staging-build
@@ -74,44 +77,49 @@ jobs:
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ github.token }}
 
-      - name: Verify AMX artifact
+      - name: Validate the single permitted deployment file
         shell: bash
         run: |
           set -euo pipefail
           test -s release/IndonesiaRoleplay.amx
+          # The artifact also contains disposable test AMX files. They are never deployed.
           file release/IndonesiaRoleplay.amx
           sha256sum release/IndonesiaRoleplay.amx
+          test "$(find release -maxdepth 1 -type f -name 'IndonesiaRoleplay.amx' | wc -l)" -eq 1
 
-      - name: Check target directory and refuse overwrite
+      - name: Inspect destination and refuse to overwrite
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, urllib.parse, urllib.request, sys
+          import json, os, urllib.parse, urllib.request, urllib.error, sys
           base = os.environ["PANEL_URL"].rstrip("/")
           server = os.environ["SERVER_IDENTIFIER"]
           directory = os.environ["REMOTE_DIRECTORY"]
           headers = {
               "Authorization": "Bearer " + os.environ["API_KEY"],
               "Accept": "application/vnd.pterodactyl.v1+json",
-              "User-Agent": "IndonesiaRoleplay-BR9LO-deploy/1.0",
+              "User-Agent": "IndonesiaRoleplay-BR9LO-deploy/1.1",
           }
-          url = f"{base}/api/client/servers/{server}/files/list?{urllib.parse.urlencode({'directory': directory})}"
+          query = urllib.parse.urlencode({"directory": directory})
+          url = f"{base}/api/client/servers/{server}/files/list?{query}"
           req = urllib.request.Request(url, headers=headers)
           try:
               with urllib.request.urlopen(req, timeout=30) as response:
                   payload = json.load(response)
           except urllib.error.HTTPError as exc:
-              sys.exit(f"BR9LO file-list request failed (HTTP {exc.code}); check Client API file permissions.")
-          files = [x.get("attributes", {}) for x in payload.get("data", [])]
-          if not any(not x.get("is_file", True) and x.get("name") == "gamemodes" for x in files) and directory != "/gamemodes/":
-              sys.exit("Target directory is not available.")
-          if any(x.get("is_file") and x.get("name") == "IndonesiaRoleplay.amx" for x in files):
-              sys.exit("Refusing to overwrite existing /gamemodes/IndonesiaRoleplay.amx. Back up and review it first.")
-          print("Target directory is accessible and destination filename does not exist.")
+              sys.exit(f"Cannot list {directory} on BR9LO (HTTP {exc.code}); no upload attempted.")
+          if not isinstance(payload.get("data"), list):
+              sys.exit("Unexpected BR9LO directory-list response; no upload attempted.")
+          entries = [item.get("attributes", {}) for item in payload["data"]]
+          existing = [item for item in entries
+                      if item.get("is_file") is True and item.get("name") == "IndonesiaRoleplay.amx"]
+          if existing:
+              sys.exit("SKIP: /gamemodes/IndonesiaRoleplay.amx already exists. Existing file was not changed.")
+          print("Destination is absent; directory listing succeeded.")
           PY
 
-      - name: Upload only IndonesiaRoleplay.amx
+      - name: Upload the AMX file
         shell: bash
         run: |
           set -euo pipefail
@@ -124,7 +132,7 @@ jobs:
           curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
             --connect-timeout 15 --max-time 600 \
             -F "files=@release/IndonesiaRoleplay.amx" "${signed_url}" >/dev/null
-          echo "Upload request completed."
+          echo "Upload request completed; metadata verification follows."
 
       - name: Verify uploaded file metadata
         shell: bash
@@ -138,21 +146,29 @@ jobs:
           headers = {
               "Authorization": "Bearer " + os.environ["API_KEY"],
               "Accept": "application/vnd.pterodactyl.v1+json",
-              "User-Agent": "IndonesiaRoleplay-BR9LO-deploy/1.0",
+              "User-Agent": "IndonesiaRoleplay-BR9LO-deploy/1.1",
           }
-          url = f"{base}/api/client/servers/{server}/files/list?{urllib.parse.urlencode({'directory': directory})}"
+          query = urllib.parse.urlencode({"directory": directory})
+          url = f"{base}/api/client/servers/{server}/files/list?{query}"
           req = urllib.request.Request(url, headers=headers)
           with urllib.request.urlopen(req, timeout=30) as response:
               payload = json.load(response)
-          found = next((x.get("attributes", {}) for x in payload.get("data", [])
-                        if x.get("attributes", {}).get("name") == "IndonesiaRoleplay.amx"
-                        and x.get("attributes", {}).get("is_file")), None)
+          found = next((item.get("attributes", {}) for item in payload.get("data", [])
+                        if item.get("attributes", {}).get("name") == "IndonesiaRoleplay.amx"
+                        and item.get("attributes", {}).get("is_file") is True), None)
           expected = pathlib.Path("release/IndonesiaRoleplay.amx").stat().st_size
-          if not found:
-              sys.exit("Upload verification failed: destination file is not listed.")
+          if found is None:
+              sys.exit("Verification failed: uploaded file is not listed.")
           if found.get("size") != expected:
-              sys.exit(f"Upload verification failed: remote size {found.get('size')} != local size {expected}.")
-          print("Verified BR9LO file:", found.get("name"))
-          print("Verified byte size:", found.get("size"))
-          print("No server configuration, startup command, or power action was changed.")
+              sys.exit(f"Verification failed: remote size {found.get('size')} != local size {expected}.")
+          print("Verified remote file:", found["name"])
+          print("Verified byte size:", found["size"])
+          print("No config, startup setting, SQL, other file, or power action was changed.")
           PY
+
+      - name: Deployment scope reminder
+        if: always()
+        run: |
+          echo "This workflow deploys only /gamemodes/IndonesiaRoleplay.amx."
+          echo "It never overwrites an existing destination and never uploads test AMX files."
+          echo "Plugins, components, runtime binaries, config, and SQL remain blocked pending BR9LO compatibility checks."
