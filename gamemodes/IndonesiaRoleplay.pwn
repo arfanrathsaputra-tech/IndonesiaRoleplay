@@ -299,13 +299,15 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
     // Ignore failures from unrelated database features; only auth callbacks
     // may invalidate pending authentication sessions.
     if (strcmp(callback, "OnAccountCheck", true) != 0 &&
-        strcmp(callback, "OnAccountRegistered", true) != 0)
+        strcmp(callback, "OnAccountRegistered", true) != 0 &&
+        strcmp(callback, "OnCharacterList", true) != 0)
     {
         return 1;
     }
 
-    new failedOperation = (strcmp(callback, "OnAccountCheck", true) == 0)
-        ? DB_OPERATION_ACCOUNT_CHECK : DB_OPERATION_ACCOUNT_REGISTER;
+    new failedOperation = DB_OPERATION_ACCOUNT_REGISTER;
+    if (strcmp(callback, "OnAccountCheck", true) == 0) failedOperation = DB_OPERATION_ACCOUNT_CHECK;
+    else if (strcmp(callback, "OnCharacterList", true) == 0) failedOperation = DB_OPERATION_CHARACTER_LIST;
 
     printf("[IndonesiaRoleplay] Authentication query failed (error %d).", errorid);
 
@@ -343,6 +345,7 @@ stock StartCharacterList(playerid)
         g_AccountID[playerid]);
 
     g_CharacterPending[playerid] = true;
+    g_DatabasePending[playerid] = true;
     g_CharacterListCount[playerid] = 0;
     g_DatabaseOperation[playerid] = DB_OPERATION_CHARACTER_LIST;
     if (!StoreDatabaseQuery(playerid, query, sizeof query))
@@ -372,6 +375,7 @@ public OnCharacterList(playerid, sessionToken, operationToken)
         g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_LIST) return 1;
 
     g_CharacterPending[playerid] = false;
+    g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
     ClearDatabaseQuery(playerid);
 
