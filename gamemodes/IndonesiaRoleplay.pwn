@@ -220,6 +220,9 @@ public OnPlayerDisconnect(playerid, reason)
 {
     g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
+    g_AccountID[playerid] = 0;
+    g_CharacterID[playerid] = 0;
+    g_CharacterSelected[playerid] = false;
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = false;
     g_DatabaseFailed[playerid] = false;
@@ -311,6 +314,27 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
                 "Layanan akun mengalami gangguan database. Silakan coba lagi nanti.");
             Kick(playerid);
         }
+    }
+    return 1;
+}
+
+public OnPlayerRequestSpawn(playerid)
+{
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Pilih karakter terlebih dahulu sebelum spawn.");
+        return 0;
+    }
+    return 1;
+}
+
+public OnPlayerText(playerid, text[])
+{
+    #pragma unused text
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Chat hanya tersedia setelah karakter aktif.");
+        return 0;
     }
     return 1;
 }
