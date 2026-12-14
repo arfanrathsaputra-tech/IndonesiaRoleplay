@@ -18,12 +18,18 @@
 #define DB_OPERATION_NONE (0)
 #define DB_OPERATION_ACCOUNT_CHECK (1)
 #define DB_OPERATION_ACCOUNT_REGISTER (2)
+#define DB_OPERATION_CHARACTER_LIST (3)
+#define DIALOG_CHARACTER_LIST (1002)
+#define DIALOG_CHARACTER_CREATE (1003)
 #define MAX_AUTH_QUERY_LENGTH (512)
 #define BCRYPT_OPERATION_HASH (1)
 #define BCRYPT_OPERATION_VERIFY (2)
 
 new MySQL:g_SQL = MYSQL_INVALID_HANDLE;
 new bool:g_LoggedIn[MAX_PLAYERS];
+new g_AccountID[MAX_PLAYERS];
+new g_CharacterID[MAX_PLAYERS];
+new bool:g_CharacterSelected[MAX_PLAYERS];
 new bool:g_AuthPending[MAX_PLAYERS];
 new bool:g_DatabasePending[MAX_PLAYERS];
 new bool:g_DatabaseFailed[MAX_PLAYERS];
@@ -169,6 +175,9 @@ public OnPlayerConnect(playerid)
 {
     g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
+    g_AccountID[playerid] = 0;
+    g_CharacterID[playerid] = 0;
+    g_CharacterSelected[playerid] = false;
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = true;
     g_DatabaseFailed[playerid] = false;
@@ -191,7 +200,7 @@ public OnPlayerConnect(playerid)
     new query[MAX_AUTH_QUERY_LENGTH];
     GetPlayerName(playerid, g_AccountName[playerid], MAX_PLAYER_NAME);
     mysql_format(g_SQL, query, sizeof query,
-        "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
+        "SELECT id, password_hash FROM accounts WHERE username = '%e' LIMIT 1",
         g_AccountName[playerid]);
     if (!StoreDatabaseQuery(playerid, query, sizeof query))
     {
@@ -232,8 +241,9 @@ public OnAccountCheck(playerid, sessionToken)
 
     if (cache_num_rows() > 0)
     {
+        cache_get_value_name_int(0, "id", g_AccountID[playerid]);
         cache_get_value_name(0, "password_hash", g_StoredHash[playerid], ACCOUNT_HASH_LENGTH);
-        if (g_StoredHash[playerid][0] == EOS)
+        if (g_AccountID[playerid] <= 0 || g_StoredHash[playerid][0] == EOS)
         {
             SendClientMessage(playerid, 0xE74C3CFF, "Data akun tidak valid. Hubungi administrator.");
             Kick(playerid);
@@ -307,7 +317,7 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
 
 public OnPlayerSpawn(playerid)
 {
-    if (!g_LoggedIn[playerid])
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0)
     {
         TogglePlayerSpectating(playerid, true);
         return 0;
@@ -317,9 +327,9 @@ public OnPlayerSpawn(playerid)
 
 public OnPlayerCommandText(playerid, cmdtext[])
 {
-    if (!g_LoggedIn[playerid])
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0)
     {
-        SendClientMessage(playerid, 0xE74C3CFF, "Anda harus login terlebih dahulu.");
+        SendClientMessage(playerid, 0xE74C3CFF, "Anda harus login dan memilih karakter terlebih dahulu.");
         return 1;
     }
     if (!strcmp(cmdtext, "/stats", true))
@@ -450,10 +460,11 @@ public OnPasswordVerified(playerid, bool:success, targetid, sessionToken)
     {
         g_LoggedIn[targetid] = true;
         g_LoginAttempts[targetid] = 0;
-        TogglePlayerSpectating(targetid, false);
-        SpawnPlayer(targetid);
+        g_CharacterID[targetid] = 0;
+        g_CharacterSelected[targetid] = false;
+        TogglePlayerSpectating(targetid, true);
         SendClientMessage(targetid, 0x2ECC71FF,
-            "Login berhasil. Selamat datang di IndonesiaRoleplay.");
+            "Login berhasil. Pemilihan karakter belum tersedia; sesi tetap aman.");
     }
     else
     {
