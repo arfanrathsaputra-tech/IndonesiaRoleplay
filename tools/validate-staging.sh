@@ -85,9 +85,17 @@ grep -Fq 'g_RegistrationAwaitingConfirmation[playerid] = true;' "$source_file" |
 grep -Fq 'g_AuthPending[targetid] = true;' "$source_file" || fail "registration persistence does not hold the authentication lock"
 grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
 ! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
-test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 3 || fail "all three authentication query enqueue results must be checked"
+test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 4 || fail "all four account/character query enqueue results must be checked"
 grep -Fq 'appends a SQL comment containing the player ID and current session token' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose per-session SQL correlation"
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
+
+grep -Fq 'SELECT id, password_hash FROM accounts WHERE username' "$source_file" || fail "account readback must retrieve account ID and password hash"
+grep -Fq 'SELECT id, character_name FROM characters WHERE account_id = %d ORDER BY id ASC LIMIT 20' "$source_file" || fail "character list query must be account-scoped and deterministic"
+grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' "$source_file" || fail "character list callback lacks operation-token protection"
+grep -Fq 'strcmp(callback, "OnCharacterList", true) != 0' "$source_file" || fail "character-list query errors are not recognized"
+grep -Fq 'g_CharacterListIDs[playerid][slot] = characterID;' "$source_file" || fail "character display rows must retain database IDs"
+grep -Fq 'listitem >= g_CharacterListCount[playerid]' "$source_file" || fail "character list dialog index bounds missing"
+
 pass "async database failure and session-reuse guardrails present"
 
 test -s docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "authentication runtime test plan missing"
