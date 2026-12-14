@@ -351,9 +351,14 @@ public OnPlayerSpawn(playerid)
 
 public OnPlayerCommandText(playerid, cmdtext[])
 {
-    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0)
+    if (!g_LoggedIn[playerid])
     {
-        SendClientMessage(playerid, 0xE74C3CFF, "Anda harus login dan memilih karakter terlebih dahulu.");
+        SendClientMessage(playerid, 0xE74C3CFF, "Anda harus login terlebih dahulu.");
+        return 1;
+    }
+    if (!g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Anda harus memilih karakter terlebih dahulu.");
         return 1;
     }
     if (!strcmp(cmdtext, "/stats", true))
