@@ -90,11 +90,14 @@ grep -Fq 'appends a SQL comment containing the player ID and current session tok
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
 
 grep -Fq 'SELECT id, password_hash FROM accounts WHERE username' "$source_file" || fail "account readback must retrieve account ID and password hash"
-grep -Fq 'SELECT id, character_name FROM characters WHERE account_id = %d ORDER BY id ASC LIMIT 20' "$source_file" || fail "character list query must be account-scoped and deterministic"
+grep -Fq 'SELECT id, character_name FROM characters WHERE account_id = %d ORDER BY id ASC LIMIT 21 OFFSET %d' "$source_file" || fail "character list query must be account-scoped, deterministic and paginated"
+grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -1;' "$source_file" || fail "previous-page navigation sentinel missing"
+grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -2;' "$source_file" || fail "next-page navigation sentinel missing"
+grep -Fq 'g_CharacterListIDs[MAX_PLAYERS][22]' "$source_file" || fail "character dialog row map must include two navigation rows"
 grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' "$source_file" || fail "character list callback lacks operation-token protection"
 grep -Fq 'strcmp(callback, "OnCharacterList", true) != 0' "$source_file" || fail "character-list query errors are not recognized"
 grep -Fq 'g_CharacterListIDs[playerid][slot] = characterID;' "$source_file" || fail "character display rows must retain database IDs"
-grep -Fq 'listitem >= g_CharacterListCount[playerid]' "$source_file" || fail "character list dialog index bounds missing"
+grep -Fq 'listitem >= g_CharacterListRowCount[playerid]' "$source_file" || fail "character list dialog index bounds missing"
 
 grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "selected character must be re-verified against authenticated account ownership"
 grep -Fq 'g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_VERIFY' "$source_file" || fail "character verification callback lacks operation-state guard"
