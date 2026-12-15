@@ -11,14 +11,18 @@ The existing read-only inventory for server `48d56631` remains the stronger evid
 
 ## Public provider documentation
 
-BR9LO's knowledgebase (`https://client.br9lo.com/wiki`) states:
+The live BR9LO knowledgebase (`https://client.br9lo.com/wiki`, opened 2026-12-15; page labels itself updated November 2026) currently states:
 
-- The provider supports open.mp and SA-MP server configuration.
-- It describes `config.json` for open.mp and legacy `server.cfg` for SA-MP.
-- It documents SFTP file transfer through the panel-provided credentials and port 2022.
-- It describes database provisioning through the panel's Databases tab and MariaDB/MySQL-style connection details.
+- BR9LO offers SA-MP and open.mp server configuration, using `config.json` for open.mp and legacy `server.cfg` for SA-MP.
+- Linux plugins are put in `plugins/` and declared without the `.so` suffix.
+- Its current wiki advertises a MariaDB mesh on port `3307`, but does not provide instance-specific credentials, endpoint assignment, grants, TLS policy, or proof that server `48d56631` is attached to that mesh.
+- The wiki attributes exit code 127 to missing execute permission or 32-bit ELF libraries, and describes the open.mp server binary as needing executable permission.
 
-These are provider-level instructions. They are not a guarantee that every existing allocation can be converted in-place, that the current plan grants SFTP/database access, or that the running container supports the exact Linux x86 binaries needed by this gamemode.
+A search-index excerpt for the same wiki URL still surfaced an older/different rendering that described SFTP on port `2022` and database hosts such as `127.0.0.1` or `database.br9lo.com`. The current live page does not expose those exact connection details. The provider homepage advertises file transfer and relational database provisioning but does not confirm the protocol/port or endpoint for this allocation. Treat SFTP port 2022 and the older hostnames as **unverified**, not as configuration values.
+
+The official open.mp Linux installation guide says the Linux server is a 32-bit x86 application and documents installing `libatomic1:i386` and `libc6:i386` on Debian/Ubuntu. This supports checking 32-bit runtime dependencies, but it does not establish BR9LO's container architecture, libc version, or library availability.
+
+These are provider-level statements and documentation observations. They do not guarantee that this particular allocation can be converted in-place, has SFTP enabled, has access to the advertised database mesh, or can load the exact Linux x86 native plugins required by this gamemode. The provider's latency/performance claims are not used as compatibility evidence.
 
 ## Evidence matrix
 
@@ -54,8 +58,10 @@ The project currently compiles against open.mp standard includes, BlueG MySQL R4
 open.mp's official installation guide distinguishes `gamemodes/`, `plugins/`, `components/`, and `config.json`, and warns that some legacy plugins need open.mp-specific builds or component placement. Only dependencies actually used by this source should be installed. The Linux package, native plugins, and their shared-library dependencies must match the host architecture and ABI.
 
 Official references:
-- BR9LO knowledgebase: https://client.br9lo.com/wiki
+- BR9LO live knowledgebase: https://client.br9lo.com/wiki (provider claims only; page content and indexed excerpts have differed)
+- BR9LO homepage: https://client.br9lo.com/ (file transfer/database features advertised, instance terms not established)
 - open.mp installation/migration: https://open.mp/docs/server/Installation
+- open.mp Linux installation and 32-bit dependencies: https://open.mp/docs/server/LinuxServerInstallation
 - open.mp Linux installation: https://open.mp/docs/server/LinuxServerInstallation
 - open.mp FAQ (SA-MP client compatibility and legacy plugin notes): https://open.mp/docs/faq
 - Pterodactyl architecture overview: https://docs.pterodactyl.io/v2/project
