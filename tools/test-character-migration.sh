@@ -33,10 +33,11 @@ expect_failure() {
 [[ "$(query "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND INDEX_NAME='uq_characters_character_name' AND NON_UNIQUE=0 AND COLUMN_NAME='character_name'")" == "1" ]] || { echo "FAIL: global unique-name index missing" >&2; exit 1; }
 [[ "$(query "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='characters' AND TRIGGER_NAME IN ('characters_before_insert','characters_before_update','characters_after_delete')")" == "3" ]] || { echo "FAIL: character enforcement triggers missing" >&2; exit 1; }
 
-# Create two disposable accounts.
-query "INSERT INTO accounts (username,password_hash) VALUES ('irp_ci_owner_a','ci-placeholder'),('irp_ci_owner_b','ci-placeholder')"
+# Create disposable accounts.
+query "INSERT INTO accounts (username,password_hash) VALUES ('irp_ci_owner_a','ci-placeholder'),('irp_ci_owner_b','ci-placeholder'),('irp_ci_owner_c','ci-placeholder')"
 owner_a="$(query "SELECT id FROM accounts WHERE username='irp_ci_owner_a'")"
 owner_b="$(query "SELECT id FROM accounts WHERE username='irp_ci_owner_b'")"
+owner_c="$(query "SELECT id FROM accounts WHERE username='irp_ci_owner_c'")"
 
 # First account may create exactly two characters.
 query "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_One'),($owner_a,'CI_Character_Two')"
@@ -56,7 +57,34 @@ query "DELETE FROM characters WHERE account_id=$owner_a AND character_name='CI_C
 query "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Replacement')"
 [[ "$(query "SELECT character_slots_used FROM accounts WHERE id=$owner_a")" == "2" ]] || { echo "FAIL: released slot could not be reused" >&2; exit 1; }
 
+# Race two independent INSERTs for the final slot on the same account.
+# Exactly one statement must commit; the other must be rejected by the trigger.
+query "INSERT INTO characters (account_id,character_name) VALUES ($owner_c,'CI_Concurrent_Seed')"
+race_dir="$(mktemp -d)"
+set +e
+query "INSERT INTO characters (account_id,character_name) VALUES ($owner_c,'CI_Concurrent_A')" >"$race_dir/a.out" 2>"$race_dir/a.err" &
+race_a=$!
+query "INSERT INTO characters (account_id,character_name) VALUES ($owner_c,'CI_Concurrent_B')" >"$race_dir/b.out" 2>"$race_dir/b.err" &
+race_b=$!
+wait "$race_a"
+status_a=$?
+wait "$race_b"
+status_b=$?
+set -e
+
+success_count=0
+if [[ "$status_a" -eq 0 ]]; then success_count=$((success_count + 1)); fi
+if [[ "$status_b" -eq 0 ]]; then success_count=$((success_count + 1)); fi
+if [[ "$success_count" -ne 1 ]]; then
+  echo "FAIL: concurrent final-slot inserts must have exactly one success (got $success_count)" >&2
+  rm -rf "$race_dir"
+  exit 1
+fi
+[[ "$(query "SELECT character_slots_used FROM accounts WHERE id=$owner_c")" == "2" ]] || { echo "FAIL: concurrent inserts corrupted the slot counter" >&2; rm -rf "$race_dir"; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM characters WHERE account_id=$owner_c")" == "2" ]] || { echo "FAIL: concurrent inserts exceeded the two-character cap" >&2; rm -rf "$race_dir"; exit 1; }
+rm -rf "$race_dir"
+
 # Clean up only the disposable test rows.
-query "DELETE FROM characters WHERE account_id IN ($owner_a,$owner_b)"
-query "DELETE FROM accounts WHERE id IN ($owner_a,$owner_b)"
-echo "PASS: character schema, owner FK, global unique names, two-slot trigger, immutable ownership and slot release"
+query "DELETE FROM characters WHERE account_id IN ($owner_a,$owner_b,$owner_c)"
+query "DELETE FROM accounts WHERE id IN ($owner_a,$owner_b,$owner_c)"
+echo "PASS: character schema, owner FK, global unique names, two-slot trigger, immutable ownership, slot release and concurrent final-slot enforcement"
