@@ -97,6 +97,14 @@ grep -Fq 'g_CharacterListIDs[MAX_PLAYERS][22]' "$source_file" || fail "character
 grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' "$source_file" || fail "character list callback lacks operation-token protection"
 grep -Fq 'strcmp(callback, "OnCharacterList", true) != 0' "$source_file" || fail "character-list query errors are not recognized"
 grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = characterID;' "$source_file" || fail "character display rows must retain database IDs"
+grep -Fq 'format(line, sizeof line, "%s\\n", characterName);' "$source_file" || fail "character names must be separated by real dialog newlines"
+! grep -Fq 'format(line, sizeof line, "%s\\\\n", characterName);' "$source_file" || fail "character dialog must not display a literal backslash-n sequence"
+awk '
+  /format\(line, sizeof line, "%s\\\\n", characterName\);/ { formatted = NR }
+  /if \(strlen\(dialogText\) \+ strlen\(line\) >= sizeof dialogText - 1\) break;/ { guarded = NR }
+  /g_CharacterListIDs\[playerid\]\[g_CharacterListRowCount\[playerid\]\+\+\] = characterID;/ { mapped = NR }
+  END { exit !(formatted > 0 && guarded > formatted && mapped > guarded) }
+' "$source_file" || fail "character row mapping must happen only after dialog buffer capacity is checked"
 grep -Fq 'listitem >= g_CharacterListRowCount[playerid]' "$source_file" || fail "character list dialog index bounds missing"
 
 grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "selected character must be re-verified against authenticated account ownership"
