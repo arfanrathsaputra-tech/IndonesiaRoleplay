@@ -21,6 +21,8 @@ Gamemode roleplay untuk open.mp yang dikembangkan dengan Pawn.
 
 Helper tersedia di [tools/br9lo-termux.sh](tools/br9lo-termux.sh). Jalankan `termux-setup-storage` di Termux untuk izin penyimpanan Android, lalu `bash tools/br9lo-termux.sh setup`. Isi API key secara lokal di `~/.config/br9lo/termux.env`; jangan kirim token ke chat atau commit ke Git. Helper hanya menyediakan pemeriksaan identitas API, daftar direktori, dan upload dengan konfirmasi manual. Perintah baca/unduh isi file sengaja tidak disediakan agar helper tidak menjadi jalur pengambilan kredensial atau file privat. Upload hanya boleh dilakukan setelah backup dan persetujuan eksplisit. Helper tidak menghapus file, mengubah konfigurasi, mengimpor SQL, atau restart server.
 
+- [Audit kompatibilitas host dan instance BR9LO](docs/BR9LO_HOST_COMPATIBILITY_AUDIT.md): membedakan dukungan open.mp pada tingkat provider dari runtime aktual server BR9LO yang sedang berjalan. Audit ini hanya riset; tidak mengubah server.
+
 ## Setup dan keselamatan
 
 Baca [panduan setup dan rollout aman](docs/SETUP.md) sebelum mengubah dependensi, database, atau server. Jangan commit `mysql.ini`, token API, password database, atau kredensial SFTP. Simpan rahasia di GitHub Actions Secrets atau konfigurasi privat server yang sesuai.
