@@ -416,13 +416,15 @@ public OnCharacterList(playerid, sessionToken, operationToken)
         cache_get_value_name(row, "character_name", characterName, sizeof characterName);
         if (characterID <= 0 || characterName[0] == EOS) continue;
 
+        format(line, sizeof line, "%s\\n", characterName);
+        // Check dialog capacity before adding either text or its row-to-ID mapping.
+        if (strlen(dialogText) + strlen(line) >= sizeof dialogText - 1) break;
+
         // Keep display rows mapped to database IDs; never treat listitem as an ID.
         new slot = g_CharacterListCount[playerid];
-        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = characterID;
-        format(g_CharacterListNames[playerid][slot], 25, "%s", characterName);
-        format(line, sizeof line, "%s\n", characterName);
-        if (strlen(dialogText) + strlen(line) >= sizeof dialogText - 1) break;
         strcat(dialogText, line, sizeof dialogText);
+        format(g_CharacterListNames[playerid][slot], 25, "%s", characterName);
+        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = characterID;
         g_CharacterListCount[playerid]++;
     }
 
