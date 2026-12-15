@@ -36,6 +36,9 @@ new g_ActiveCharacterName[MAX_PLAYERS][25];
 new bool:g_CharacterPending[MAX_PLAYERS];
 new g_CharacterOperationToken[MAX_PLAYERS];
 new g_CharacterListCount[MAX_PLAYERS];
+new g_CharacterListRowCount[MAX_PLAYERS];
+new g_CharacterPage[MAX_PLAYERS];
+new bool:g_CharacterHasNextPage[MAX_PLAYERS];
 new g_CharacterListIDs[MAX_PLAYERS][20];
 new g_CharacterListNames[MAX_PLAYERS][20][25];
 new bool:g_AuthPending[MAX_PLAYERS];
@@ -193,6 +196,9 @@ public OnPlayerConnect(playerid)
     g_CharacterPending[playerid] = false;
     g_CharacterOperationToken[playerid]++;
     g_CharacterListCount[playerid] = 0;
+    g_CharacterListRowCount[playerid] = 0;
+    g_CharacterPage[playerid] = 0;
+    g_CharacterHasNextPage[playerid] = false;
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = true;
     g_DatabaseFailed[playerid] = false;
@@ -349,8 +355,8 @@ stock StartCharacterList(playerid)
     new query[MAX_AUTH_QUERY_LENGTH];
     new operationToken = ++g_CharacterOperationToken[playerid];
     mysql_format(g_SQL, query, sizeof query,
-        "SELECT id, character_name FROM characters WHERE account_id = %d ORDER BY id ASC LIMIT 20",
-        g_AccountID[playerid]);
+        "SELECT id, character_name FROM characters WHERE account_id = %d ORDER BY id ASC LIMIT 21 OFFSET %d",
+        g_AccountID[playerid], g_CharacterPage[playerid] * 20);
 
     g_CharacterPending[playerid] = true;
     g_DatabasePending[playerid] = true;
@@ -390,6 +396,14 @@ public OnCharacterList(playerid, sessionToken, operationToken)
     new rows = cache_num_rows();
     new dialogText[1024], line[96];
     g_CharacterListCount[playerid] = 0;
+    g_CharacterListRowCount[playerid] = 0;
+    g_CharacterHasNextPage[playerid] = (rows > 20);
+    if (g_CharacterPage[playerid] > 0)
+    {
+        format(line, sizeof line, "<< Halaman sebelumnya\n");
+        strcat(dialogText, line, sizeof dialogText);
+        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -1;
+    }
     for (new row = 0; row < rows && row < 20; row++)
     {
         new characterID, characterName[25];
@@ -399,7 +413,7 @@ public OnCharacterList(playerid, sessionToken, operationToken)
 
         // Keep display rows mapped to database IDs; never treat listitem as an ID.
         new slot = g_CharacterListCount[playerid];
-        g_CharacterListIDs[playerid][slot] = characterID;
+        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = characterID;
         format(g_CharacterListNames[playerid][slot], 25, "%s", characterName);
         format(line, sizeof line, "%s\n", characterName);
         if (strlen(dialogText) + strlen(line) >= sizeof dialogText - 1) break;
@@ -407,11 +421,18 @@ public OnCharacterList(playerid, sessionToken, operationToken)
         g_CharacterListCount[playerid]++;
     }
 
-    if (g_CharacterListCount[playerid] == 0)
+    if (g_CharacterListCount[playerid] == 0 && g_CharacterPage[playerid] == 0)
     {
         SendClientMessage(playerid, 0xE7B84BFF,
             "Akun belum memiliki karakter. Fitur pembuatan karakter sedang disiapkan.");
         return 1;
+    }
+
+    if (g_CharacterHasNextPage[playerid])
+    {
+        format(line, sizeof line, ">> Halaman berikutnya\n");
+        strcat(dialogText, line, sizeof dialogText);
+        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -2;
     }
 
     ShowPlayerDialog(playerid, DIALOG_CHARACTER_LIST, DIALOG_STYLE_LIST,
@@ -550,10 +571,21 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
     {
         if (!response) { Kick(playerid); return 1; }
         if (!g_LoggedIn[playerid] || g_CharacterPending[playerid] ||
-            listitem < 0 || listitem >= g_CharacterListCount[playerid]) return 1;
-        if (listitem >= 0 && listitem < g_CharacterListCount[playerid])
+            listitem < 0 || listitem >= g_CharacterListRowCount[playerid]) return 1;
+        new selectedEntry = g_CharacterListIDs[playerid][listitem];
+        if (selectedEntry == -1)
         {
-            StartCharacterVerify(playerid, g_CharacterListIDs[playerid][listitem]);
+            if (g_CharacterPage[playerid] > 0) g_CharacterPage[playerid]--;
+            StartCharacterList(playerid);
+        }
+        else if (selectedEntry == -2)
+        {
+            if (g_CharacterHasNextPage[playerid]) g_CharacterPage[playerid]++;
+            StartCharacterList(playerid);
+        }
+        else if (selectedEntry > 0)
+        {
+            StartCharacterVerify(playerid, selectedEntry);
         }
         return 1;
     }
