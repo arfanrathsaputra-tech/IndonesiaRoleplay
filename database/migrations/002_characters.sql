@@ -3,8 +3,11 @@
 -- the production engine/version have been verified.
 -- Prerequisite: database/indonesiaroleplay.sql (accounts table).
 --
--- Deliberately does not choose slot limits, name uniqueness scope, spawn
--- defaults, starting money, or character deletion policy.
+-- Policy: at most two characters per account (enforced by the future
+-- authenticated Pawn runtime, not by this table constraint).
+-- Character names are globally unique; utf8mb4_unicode_ci makes the unique
+-- key case-insensitive and accent-insensitive according to this collation.
+-- Runtime must validate/normalize names consistently before INSERT.
 
 CREATE TABLE IF NOT EXISTS characters (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -14,7 +17,7 @@ CREATE TABLE IF NOT EXISTS characters (
   last_played_at TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (id),
   KEY idx_characters_account_id (account_id),
-  KEY idx_characters_account_name (account_id, character_name),
+  UNIQUE KEY uq_characters_character_name (character_name),
   CONSTRAINT fk_characters_account
     FOREIGN KEY (account_id) REFERENCES accounts(id)
     ON UPDATE RESTRICT
