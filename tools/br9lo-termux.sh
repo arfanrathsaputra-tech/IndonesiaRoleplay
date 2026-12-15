@@ -44,17 +44,13 @@ load_config() {
     [[ "$line" == *=* ]] || die "Malformed config line"
     key="${line%%=*}"
     value="${line#*=}"
-    case "$value" in
-      \'*\')
-        value="${value:1:${#value}-2}"
-        ;;
-      \"*\")
-        value="${value:1:${#value}-2}"
-        ;;
-      \'*|*\"|*')
-        die "Malformed quoted config value"
-        ;;
-    esac
+    if [[ "$value" == \'*\' ]]; then
+      value="\${value:1:\${#value}-2}"
+    elif [[ "$value" == \"*\" ]]; then
+      value="\${value:1:\${#value}-2}"
+    elif [[ "$value" == \'* || "$value" == *\' || "$value" == \"* || "$value" == *\" ]]; then
+      die "Malformed quoted config value"
+    fi
     case "$key" in
       BR9LO_SERVER_ID)
         (( seen_server == 0 )) || die "Duplicate BR9LO_SERVER_ID"
@@ -95,7 +91,7 @@ list_dir() {
   load_config
   api -G "$API/files/list" --data-urlencode "directory=${1:-/}" |
     jq -r '.data[] | [.attributes.is_file, (.attributes.size // 0), .attributes.name] | @tsv' |
-    awk -F '\\t' '{kind=($1=="true" ? "FILE" : "DIR "); printf "%-5s %10s  %s\\n",kind,$2,$3}'
+    awk -F '\t' '{kind=($1=="true" ? "FILE" : "DIR "); printf "%-5s %10s  %s\n",kind,$2,$3}'
 }
 
 upload_file() {
