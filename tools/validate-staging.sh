@@ -92,7 +92,7 @@ grep -Fq 'g_RegistrationAwaitingConfirmation[playerid] = true;' "$source_file" |
 grep -Fq 'g_AuthPending[targetid] = true;' "$source_file" || fail "registration persistence does not hold the authentication lock"
 grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
 ! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
-test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 3 || fail "all three authentication query enqueue results must be checked"
+test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 7 || fail "all seven account/character query enqueue results must be checked"
 grep -Fq 'appends a SQL comment containing the player ID and current session token' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose per-session SQL correlation"
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
 pass "async database failure and session-reuse guardrails present"
@@ -238,3 +238,16 @@ grep -Fq 'openmp-mysql-connect-smoke.log' .github/workflows/build-staging.yml ||
 grep -Fq '"docs/**"' .github/workflows/build-staging.yml || fail "documentation changes are not included in CI path filters"
 pass "disposable MariaDB service, Pawn SELECT probe and CI wiring present"
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
+
+# Character creation is account-scoped, asynchronous, duplicate-safe, and read back before selection.
+grep -Fq 'INSERT INTO characters (account_id, character_name) VALUES (%d, \'%e\')' "$source_file" || fail "character insert must use authenticated account ID and escaped name"
+grep -Fq 'new characterID = cache_insert_id();' "$source_file" || fail "character insert ID must come from the successful insert result"
+grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "new character must be read back under its owner account"
+grep -Fq 'public OnCharacterReadback' "$source_file" || fail "character owner-scoped readback callback missing"
+grep -Fq 'errorid == 1062 || errorid == 1644' "$source_file" || fail "duplicate-name and database slot-limit errors must be handled as expected outcomes"
+grep -Fq 'g_CharacterCreateDialogOpen[playerid]' "$source_file" || fail "character create dialog must reject stale or duplicate responses"
+grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -3;' "$source_file" || fail "character list must expose explicit create action"
+grep -Fq 'g_CharacterListIDs[MAX_PLAYERS][23]' "$source_file" || fail "character row map capacity must include navigation and create rows"
+grep -Fq 'new bool:previousUnderscore = false;' "$source_file" || fail "character name validation must reject malformed underscores"
+! grep -Fq 'g_CharacterSpawnReady[playerid] = true' "$source_file" || fail "character creation must not enable gameplay or invent spawn readiness"
+pass "account-owned character creation, insert readback, duplicate handling and gameplay gate present"
