@@ -34,6 +34,7 @@ new bool:g_CharacterSelected[MAX_PLAYERS];
 new bool:g_CharacterSpawnReady[MAX_PLAYERS];
 new g_ActiveCharacterName[MAX_PLAYERS][25];
 new bool:g_CharacterPending[MAX_PLAYERS];
+new bool:g_CharacterDialogOpen[MAX_PLAYERS];
 new g_CharacterOperationToken[MAX_PLAYERS];
 new g_CharacterListCount[MAX_PLAYERS];
 new g_CharacterListRowCount[MAX_PLAYERS];
@@ -194,6 +195,7 @@ public OnPlayerConnect(playerid)
     g_CharacterSpawnReady[playerid] = false;
     g_ActiveCharacterName[playerid][0] = EOS;
     g_CharacterPending[playerid] = false;
+    g_CharacterDialogOpen[playerid] = false;
     g_CharacterOperationToken[playerid]++;
     g_CharacterListCount[playerid] = 0;
     g_CharacterListRowCount[playerid] = 0;
@@ -452,8 +454,9 @@ public OnCharacterList(playerid, sessionToken, operationToken)
         g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -2;
     }
 
-    ShowPlayerDialog(playerid, DIALOG_CHARACTER_LIST, DIALOG_STYLE_LIST,
-        "IndonesiaRoleplay - Pilih Karakter", dialogText, "Pilih", "Keluar");
+    if (!ShowPlayerDialog(playerid, DIALOG_CHARACTER_LIST, DIALOG_STYLE_LIST,
+        "IndonesiaRoleplay - Pilih Karakter", dialogText, "Pilih", "Keluar")) return 1;
+    g_CharacterDialogOpen[playerid] = true;
     return 1;
 }
 
@@ -586,6 +589,9 @@ public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
 {
     if (dialogid == DIALOG_CHARACTER_LIST)
     {
+        // Consume the displayed list exactly once; ignore duplicate/stale responses.
+        if (!g_CharacterDialogOpen[playerid]) return 1;
+        g_CharacterDialogOpen[playerid] = false;
         if (!response) { Kick(playerid); return 1; }
         if (!g_LoggedIn[playerid] || g_CharacterPending[playerid] ||
             listitem < 0 || listitem >= g_CharacterListRowCount[playerid]) return 1;
