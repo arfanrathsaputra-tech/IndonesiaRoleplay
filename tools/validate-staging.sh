@@ -240,7 +240,7 @@ pass "disposable MariaDB service, Pawn SELECT probe and CI wiring present"
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
 
 # Character creation is account-scoped, asynchronous, duplicate-safe, and read back before selection.
-grep -Fq 'INSERT INTO characters (account_id, character_name) VALUES (%d, \'%e\')' "$source_file" || fail "character insert must use authenticated account ID and escaped name"
+grep -Fq "INSERT INTO characters (account_id, character_name) VALUES (%d, '%e')" "$source_file" || fail "character insert must use authenticated account ID and escaped name"
 grep -Fq 'new characterID = cache_insert_id();' "$source_file" || fail "character insert ID must come from the successful insert result"
 grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "new character must be read back under its owner account"
 grep -Fq 'public OnCharacterReadback' "$source_file" || fail "character owner-scoped readback callback missing"
