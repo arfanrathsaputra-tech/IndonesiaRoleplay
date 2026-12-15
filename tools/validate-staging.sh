@@ -106,6 +106,10 @@ awk '
   END { exit !(formatted > 0 && guarded > formatted && mapped > guarded) }
 ' "$source_file" || fail "character row mapping must happen only after dialog buffer capacity is checked"
 grep -Fq 'listitem >= g_CharacterListRowCount[playerid]' "$source_file" || fail "character list dialog index bounds missing"
+grep -Fq 'new bool:g_CharacterDialogOpen[MAX_PLAYERS];' "$source_file" || fail "character dialog one-response state missing"
+grep -Fq 'if (!g_CharacterDialogOpen[playerid]) return 1;' "$source_file" || fail "duplicate/stale character dialog responses must be ignored"
+grep -Fq 'g_CharacterDialogOpen[playerid] = true;' "$source_file" || fail "character dialog state must open only after successful display"
+test "$(grep -Fc 'g_CharacterDialogOpen[playerid] = false;' "$source_file")" -ge 3 || fail "character dialog state must reset on connect, disconnect and response"
 
 grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "selected character must be re-verified against authenticated account ownership"
 grep -Fq 'g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_VERIFY' "$source_file" || fail "character verification callback lacks operation-state guard"
