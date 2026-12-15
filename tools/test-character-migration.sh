@@ -26,6 +26,17 @@ expect_failure() {
     exit 1
   fi
 }
+expect_error_code() {
+  local expected_code="$1" statement="$2" description="$3" output
+  if output="$(query "$statement" 2>&1)"; then
+    echo "FAIL: SQL unexpectedly succeeded: $description" >&2
+    exit 1
+  fi
+  if ! grep -Eq "ERROR ${expected_code} " <<<"$output"; then
+    echo "FAIL: expected MariaDB error ${expected_code} for $description; got: $output" >&2
+    exit 1
+  fi
+}
 
 # Verify migration metadata.
 [[ "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND COLUMN_NAME IN ('id','account_id','character_name','created_at','last_played_at')")" == "5" ]] || { echo "FAIL: character columns missing" >&2; exit 1; }
@@ -42,10 +53,10 @@ owner_c="$(query "SELECT id FROM accounts WHERE username='irp_ci_owner_c'")"
 # First account may create exactly two characters.
 query "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_One'),($owner_a,'CI_Character_Two')"
 [[ "$(query "SELECT character_slots_used FROM accounts WHERE id=$owner_a")" == "2" ]] || { echo "FAIL: slot counter did not reach two" >&2; exit 1; }
-expect_failure "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Three')" "third character must be rejected"
+expect_error_code 1644 "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Three')" "third character must be rejected by the trigger"
 
 # Global uniqueness is case-insensitive under utf8mb4_unicode_ci.
-expect_failure "INSERT INTO characters (account_id,character_name) VALUES ($owner_b,'ci_character_one')" "global duplicate name must be rejected"
+expect_error_code 1062 "INSERT INTO characters (account_id,character_name) VALUES ($owner_b,'ci_character_one')" "global duplicate name must be rejected by the unique index"
 
 # Ownership cannot be reassigned, and orphan rows are blocked by the FK.
 expect_failure "UPDATE characters SET account_id=$owner_b WHERE character_name='CI_Character_One'" "character ownership must be immutable"
