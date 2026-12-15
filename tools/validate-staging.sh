@@ -102,6 +102,8 @@ grep -Fq 'listitem >= g_CharacterListRowCount[playerid]' "$source_file" || fail 
 grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "selected character must be re-verified against authenticated account ownership"
 grep -Fq 'g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_VERIFY' "$source_file" || fail "character verification callback lacks operation-state guard"
 grep -Fq 'g_CharacterSpawnReady[playerid] = false;' "$source_file" || fail "character activation must not imply a configured spawn location"
+grep -Fq 'g_ActiveCharacterName[playerid][0] = EOS;' "$source_file" || fail "disconnect must clear the active character name"
+grep -Fq 'g_CharacterSelected[playerid] = false;' "$source_file" || fail "disconnect must clear selected character state"
 grep -Fq '|| !g_CharacterSpawnReady[playerid]' "$source_file" || fail "spawn callback must remain blocked until explicit spawn configuration"
 
 
