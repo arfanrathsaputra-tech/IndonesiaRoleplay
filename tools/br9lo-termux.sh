@@ -45,9 +45,9 @@ load_config() {
     key="${line%%=*}"
     value="${line#*=}"
     if [[ "$value" == \'*\' ]]; then
-      value="\${value:1:\${#value}-2}"
+      value="${value:1:${#value}-2}"
     elif [[ "$value" == \"*\" ]]; then
-      value="\${value:1:\${#value}-2}"
+      value="${value:1:${#value}-2}"
     elif [[ "$value" == \'* || "$value" == *\' || "$value" == \"* || "$value" == *\" ]]; then
       die "Malformed quoted config value"
     fi
