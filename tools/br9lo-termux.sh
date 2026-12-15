@@ -15,8 +15,8 @@ setup() {
   chmod 700 "${HOME}/.config/br9lo"
   if [[ ! -f "$CONFIG" ]]; then
     cat > "$CONFIG" <<'EOF'
-BR9LO_SERVER_ID='FILL_SERVER_IDENTIFIER'
-BR9LO_API_KEY='FILL_CLIENT_API_KEY'
+BR9LO_SERVER_ID=FILL_SERVER_IDENTIFIER
+BR9LO_API_KEY=FILL_CLIENT_API_KEY
 EOF
     chmod 600 "$CONFIG"
     echo "Edit $CONFIG locally. Never share the API key."
@@ -26,12 +26,54 @@ EOF
 }
 
 load_config() {
-  [[ -f "$CONFIG" ]] || die "Run: $0 setup"
-  # shellcheck disable=SC1090
-  source "$CONFIG"
-  [[ -n "${BR9LO_SERVER_ID:-}" && "$BR9LO_SERVER_ID" != "FILL_SERVER_IDENTIFIER" ]] || die "Set BR9LO_SERVER_ID"
-  [[ "$BR9LO_SERVER_ID" =~ ^[A-Za-z0-9]+$ ]] || die "BR9LO_SERVER_ID must be alphanumeric"
-  [[ -n "${BR9LO_API_KEY:-}" && "$BR9LO_API_KEY" != "FILL_CLIENT_API_KEY" ]] || die "Set BR9LO_API_KEY"
+  [[ -f "$CONFIG" && ! -L "$CONFIG" ]] || die "Config must be a regular, non-symlink file. Run: $0 setup"
+  local owner mode permissions line key value
+  owner="$(stat -c '%u' "$CONFIG")" || die "Cannot inspect config ownership"
+  mode="$(stat -c '%a' "$CONFIG")" || die "Cannot inspect config permissions"
+  [[ "$owner" == "$(id -u)" ]] || die "Config must be owned by the current Termux user"
+  [[ "$mode" =~ ^[0-7]{3,4}$ ]] || die "Cannot validate config permissions"
+  permissions=$((8#$mode))
+  (( (permissions & 077) == 0 )) || die "Config permissions are too broad; run chmod 600 $CONFIG"
+
+  BR9LO_SERVER_ID=""
+  BR9LO_API_KEY=""
+  local seen_server=0 seen_key=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    [[ "$line" == *=* ]] || die "Malformed config line"
+    key="${line%%=*}"
+    value="${line#*=}"
+    case "$value" in
+      \'*\')
+        value="${value:1:${#value}-2}"
+        ;;
+      \"*\")
+        value="${value:1:${#value}-2}"
+        ;;
+      \'*|*\"|*')
+        die "Malformed quoted config value"
+        ;;
+    esac
+    case "$key" in
+      BR9LO_SERVER_ID)
+        (( seen_server == 0 )) || die "Duplicate BR9LO_SERVER_ID"
+        seen_server=1
+        BR9LO_SERVER_ID="$value"
+        ;;
+      BR9LO_API_KEY)
+        (( seen_key == 0 )) || die "Duplicate BR9LO_API_KEY"
+        seen_key=1
+        BR9LO_API_KEY="$value"
+        ;;
+      *)
+        die "Unknown config key"
+        ;;
+    esac
+  done < "$CONFIG"
+
+  [[ "$seen_server" -eq 1 && "$BR9LO_SERVER_ID" =~ ^[A-Za-z0-9]+$ ]] || die "Set a valid BR9LO_SERVER_ID"
+  [[ "$seen_key" -eq 1 && "$BR9LO_API_KEY" =~ ^[A-Za-z0-9._-]+$ ]] || die "Set a valid BR9LO_API_KEY"
   need curl curl
   need jq jq
   API="https://panel.br9lo.com/api/client/servers/${BR9LO_SERVER_ID}"
@@ -53,14 +95,14 @@ list_dir() {
   load_config
   api -G "$API/files/list" --data-urlencode "directory=${1:-/}" |
     jq -r '.data[] | [.attributes.is_file, (.attributes.size // 0), .attributes.name] | @tsv' |
-    awk -F '\t' '{kind=($1=="true" ? "FILE" : "DIR "); printf "%-5s %10s  %s\n",kind,$2,$3}'
+    awk -F '\\t' '{kind=($1=="true" ? "FILE" : "DIR "); printf "%-5s %10s  %s\\n",kind,$2,$3}'
 }
 
 upload_file() {
   load_config
   local localfile="${1:-}" remote_dir="${2:-/}" signed confirm
   [[ -f "$localfile" ]] || die "Usage: $0 upload /local/file /target-folder"
-  printf 'Server: %s\nTarget folder: %s\nLocal file: %s\n' "$BR9LO_SERVER_ID" "$remote_dir" "$localfile"
+  printf 'Server: %s\\nTarget folder: %s\\nLocal file: %s\\n' "$BR9LO_SERVER_ID" "$remote_dir" "$localfile"
   echo "WARNING: this writes a file to the BR9LO server. Back up first."
   read -r -p "Type UPLOAD-BR9LO to continue: " confirm
   [[ "$confirm" == "UPLOAD-BR9LO" ]] || die "Upload cancelled"
@@ -73,6 +115,7 @@ upload_file() {
 
 case "${1:-}" in
   setup) setup ;;
+  check-config) load_config; echo "Config syntax and local permissions are valid." ;;
   test) test_access ;;
   list) shift; list_dir "${1:-/}" ;;
   upload) shift; upload_file "${1:-}" "${2:-/}" ;;
@@ -80,6 +123,7 @@ case "${1:-}" in
     cat <<EOF
 BR9LO Termux helper:
   $0 setup
+  $0 check-config
   $0 test
   $0 list [/folder]
   $0 upload /local/file /target-folder
