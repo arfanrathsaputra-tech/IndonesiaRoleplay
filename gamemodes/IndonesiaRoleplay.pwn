@@ -416,7 +416,7 @@ public OnCharacterList(playerid, sessionToken, operationToken)
         cache_get_value_name(row, "character_name", characterName, sizeof characterName);
         if (characterID <= 0 || characterName[0] == EOS) continue;
 
-        format(line, sizeof line, "%s\\n", characterName);
+        format(line, sizeof line, "%s\n", characterName);
         // Check dialog capacity before adding either text or its row-to-ID mapping.
         if (strlen(dialogText) + strlen(line) >= sizeof dialogText - 1) break;
 
