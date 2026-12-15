@@ -75,3 +75,9 @@ Implementation note: samp-bcrypt 0.4.2 returns a boolean from the native dispatc
 A test is considered passed only when the test server starts with all required plugins loaded, all test cases have recorded outcomes, no credentials or password material are exposed, database state matches expected outcomes, and reconnect/session reuse tests pass. Mark compile, static validation, plugin load, DB integration, and in-game behavior as separate results.
 
 Production readiness additionally requires a reviewed migration and rollback plan, verified backup restore, explicit user approval, and separate BR9LO runtime validation. This document itself authorizes no upload, config change, migration, restart, or cutover.
+
+## Latest CI evidence (2026-12-14)
+
+[PR #44 CI run #131](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/49224369576) completed successfully in both jobs. The compile/static-validation job installed the pinned open.mp Pawn compiler and required includes, validated repository helpers and authentication schema, passed the Python/Lua headless-protocol codec tests, compiled the gamemode and disposable probes, verified the AMX, and uploaded a review artifact (not a deployment). The isolated Linux x86 job started open.mp with the pinned MySQL R41-4 and samp-bcrypt plugins, completed the disposable MariaDB connection and asynchronous query probe, preserved redacted logs, and cleaned up its containers.
+
+This updates the build/plugin/database-smoke evidence only. It does not prove TLS, account registration/login callbacks, live client dialog round-trip, reconnect/session behavior, or any AUTH-01..AUTH-19 scenario. All AUTH cases remain planned and unpassed pending an isolated client/server test.
