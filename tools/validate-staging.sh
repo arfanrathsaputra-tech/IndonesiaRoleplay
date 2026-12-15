@@ -256,3 +256,6 @@ grep -Fq 'MYSQL_ERRNO = 1644' "$character_migration" || fail "character slot tri
 grep -Fq 'expect_error_code 1644' tools/test-character-migration.sh || fail "character slot-limit SQL test must assert error code 1644"
 grep -Fq 'expect_error_code 1062' tools/test-character-migration.sh || fail "duplicate-name SQL test must assert error code 1062"
 pass "character SQL error codes are explicit and integration-tested"
+
+grep -Fq 'g_CharacterCreateDialogOpen[playerid] = false;' "$source_file" || fail "character create dialog state must reset on connect and disconnect"
+pass "character create dialog state is cleared during session teardown"
