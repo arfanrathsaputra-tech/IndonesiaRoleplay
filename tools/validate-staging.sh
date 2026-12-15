@@ -96,7 +96,7 @@ grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -2
 grep -Fq 'g_CharacterListIDs[MAX_PLAYERS][22]' "$source_file" || fail "character dialog row map must include two navigation rows"
 grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' "$source_file" || fail "character list callback lacks operation-token protection"
 grep -Fq 'strcmp(callback, "OnCharacterList", true) != 0' "$source_file" || fail "character-list query errors are not recognized"
-grep -Fq 'g_CharacterListIDs[playerid][slot] = characterID;' "$source_file" || fail "character display rows must retain database IDs"
+grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = characterID;' "$source_file" || fail "character display rows must retain database IDs"
 grep -Fq 'listitem >= g_CharacterListRowCount[playerid]' "$source_file" || fail "character list dialog index bounds missing"
 
 grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "selected character must be re-verified against authenticated account ownership"
