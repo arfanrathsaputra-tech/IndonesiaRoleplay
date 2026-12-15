@@ -1,13 +1,15 @@
 -- Migration 002: account-owned roleplay character identity.
--- Apply only to a disposable development database until backup/restore and
--- the production engine/version have been verified.
--- Prerequisite: database/indonesiaroleplay.sql (accounts table).
+-- Apply once after database/indonesiaroleplay.sql and migration 001.
+-- CI applies this only to an isolated, disposable MariaDB 10.11 database.
 --
--- Policy: at most two characters per account (enforced by the future
--- authenticated Pawn runtime, not by this table constraint).
--- Character names are globally unique; utf8mb4_unicode_ci makes the unique
--- key case-insensitive and accent-insensitive according to this collation.
--- Runtime must validate/normalize names consistently before INSERT.
+-- Policy: at most two characters per account, enforced atomically by the
+-- BEFORE INSERT trigger through a conditional update of the owning account.
+-- Character names are globally unique under utf8mb4_unicode_ci.
+
+ALTER TABLE accounts
+  ADD COLUMN character_slots_used TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  ADD CONSTRAINT chk_accounts_character_slots_used
+    CHECK (character_slots_used <= 2);
 
 CREATE TABLE IF NOT EXISTS characters (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -23,3 +25,40 @@ CREATE TABLE IF NOT EXISTS characters (
     ON UPDATE RESTRICT
     ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DELIMITER //
+CREATE TRIGGER characters_before_insert
+BEFORE INSERT ON characters
+FOR EACH ROW
+BEGIN
+  UPDATE accounts
+     SET character_slots_used = character_slots_used + 1
+   WHERE id = NEW.account_id
+     AND character_slots_used < 2;
+
+  IF ROW_COUNT() <> 1 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'character limit reached or account unavailable';
+  END IF;
+END//
+
+CREATE TRIGGER characters_before_update
+BEFORE UPDATE ON characters
+FOR EACH ROW
+BEGIN
+  IF NEW.account_id <> OLD.account_id THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'character ownership is immutable';
+  END IF;
+END//
+
+CREATE TRIGGER characters_after_delete
+AFTER DELETE ON characters
+FOR EACH ROW
+BEGIN
+  UPDATE accounts
+     SET character_slots_used = character_slots_used - 1
+   WHERE id = OLD.account_id
+     AND character_slots_used > 0;
+END//
+DELIMITER ;
