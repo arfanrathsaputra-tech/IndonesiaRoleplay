@@ -43,7 +43,7 @@ new g_CharacterListCount[MAX_PLAYERS];
 new g_CharacterListRowCount[MAX_PLAYERS];
 new g_CharacterPage[MAX_PLAYERS];
 new bool:g_CharacterHasNextPage[MAX_PLAYERS];
-new g_CharacterListIDs[MAX_PLAYERS][22];
+new g_CharacterListIDs[MAX_PLAYERS][23];
 new g_CharacterListNames[MAX_PLAYERS][20][25];
 new bool:g_AuthPending[MAX_PLAYERS];
 new bool:g_DatabasePending[MAX_PLAYERS];
@@ -472,7 +472,7 @@ public OnCharacterList(playerid, sessionToken, operationToken)
 
     format(line, sizeof line, "+ Buat karakter baru\n");
     if (strlen(dialogText) + strlen(line) < sizeof dialogText - 1 &&
-        g_CharacterListRowCount[playerid] < 22)
+        g_CharacterListRowCount[playerid] < 23)
     {
         strcat(dialogText, line, sizeof dialogText);
         g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -3;
