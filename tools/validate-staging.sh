@@ -251,3 +251,8 @@ grep -Fq 'g_CharacterListIDs[MAX_PLAYERS][23]' "$source_file" || fail "character
 grep -Fq 'new bool:previousUnderscore = false;' "$source_file" || fail "character name validation must reject malformed underscores"
 ! grep -Fq 'g_CharacterSpawnReady[playerid] = true' "$source_file" || fail "character creation must not enable gameplay or invent spawn readiness"
 pass "account-owned character creation, insert readback, duplicate handling and gameplay gate present"
+
+grep -Fq 'MYSQL_ERRNO = 1644' "$character_migration" || fail "character slot trigger must expose stable error code 1644"
+grep -Fq 'expect_error_code 1644' tools/test-character-migration.sh || fail "character slot-limit SQL test must assert error code 1644"
+grep -Fq 'expect_error_code 1062' tools/test-character-migration.sh || fail "duplicate-name SQL test must assert error code 1062"
+pass "character SQL error codes are explicit and integration-tested"
