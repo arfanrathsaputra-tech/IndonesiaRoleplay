@@ -9,7 +9,7 @@ Prerequisite: apply the fresh-install account schema in `database/indonesiarolep
 - Maximum **2 characters per account**.
 - Character names are **globally unique** across all accounts.
 - The global unique key uses `utf8mb4_unicode_ci`; comparisons are case-insensitive and accent-insensitive under this collation. The runtime must apply the same policy and surface duplicate-name errors safely.
-- The two-character limit is an application invariant: every create operation must count the authenticated account's owned characters and enforce the limit atomically/under concurrency control. A simple client-side check is insufficient. Do not rely on a count-then-insert race; serialize creation per account or use a transaction/locking strategy supported by the selected MySQL/MariaDB version.
+- The two-character limit is enforced in the database by a BEFORE INSERT trigger that atomically increments `accounts.character_slots_used` only while below two. The AFTER DELETE trigger releases a slot. A BEFORE UPDATE trigger makes ownership immutable. This avoids a count-then-insert race and applies regardless of which application path issues the INSERT. The Pawn runtime must still show a friendly limit message when the database rejects a third character.
 
 ## Data ownership
 
@@ -18,7 +18,7 @@ Prerequisite: apply the fresh-install account schema in `database/indonesiarolep
 - Every character belongs to exactly one account.
 - Gameplay state must be keyed by `characters.id`, never by a player slot or account name.
 - The foreign key prevents orphan characters. Account deletion is restricted while characters exist.
-- Character names have a database-enforced global unique constraint. The database collation defines case/accent comparison semantics; runtime validation must match it.
+- Character names have a database-enforced global unique constraint. The database collation defines case/accent comparison semantics; runtime validation must match it. `utf8mb4_unicode_ci` is case-insensitive and accent-insensitive.
 
 ## Scope of this migration
 
@@ -54,7 +54,8 @@ All SQL calls must be asynchronous. Every callback must verify player connection
 - One account can create two characters; a third create is rejected without inserting a row.
 - Two accounts cannot create the same name, including case-only variants.
 - Two accounts can create different characters concurrently without cross-assignment.
-- Concurrent create attempts for one account cannot exceed two characters.
+- Concurrent create attempts for one account cannot exceed two characters (database trigger is the final enforcement boundary).
+- Deleting a character releases exactly one slot; ownership reassignment is rejected.
 - Empty account shows a create flow and cannot enter gameplay without a selected character.
 - Repeated create/select submissions do not duplicate rows or apply callbacks twice.
 - Disconnect and player-slot reuse cannot apply stale query results to a new session.
