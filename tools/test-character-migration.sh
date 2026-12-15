@@ -19,12 +19,15 @@ mysql_cmd=(mysql --protocol=tcp --connect-timeout=5
 "${mysql_cmd[@]}" < database/migrations/001_password_hash_varchar.sql
 "${mysql_cmd[@]}" < database/migrations/002_characters.sql
 
-# Check schema metadata and owner FK.
+# Check schema metadata, owner FK, and global unique-name index.
 char_columns="$("${mysql_cmd[@]}" -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND COLUMN_NAME IN ('id','account_id','character_name','created_at','last_played_at')")"
 [[ "$char_columns" == "5" ]] || { echo "FAIL: character schema columns missing" >&2; exit 1; }
 
 fk_count="$("${mysql_cmd[@]}" -e "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND COLUMN_NAME='account_id' AND REFERENCED_TABLE_NAME='accounts' AND REFERENCED_COLUMN_NAME='id'")"
 [[ "$fk_count" == "1" ]] || { echo "FAIL: account ownership foreign key missing" >&2; exit 1; }
+
+unique_name_count="$("${mysql_cmd[@]}" -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND INDEX_NAME='uq_characters_character_name' AND NON_UNIQUE=0 AND COLUMN_NAME='character_name'")"
+[[ "$unique_name_count" == "1" ]] || { echo "FAIL: global unique character-name index missing" >&2; exit 1; }
 
 # Insert a disposable account and owned character, then verify ownership.
 "${mysql_cmd[@]}" <<'SQL'
@@ -46,4 +49,4 @@ if "${mysql_cmd[@]}" -e "INSERT INTO characters (account_id, character_name) VAL
   exit 1
 fi
 
-echo "PASS: fresh schema, hash-width migration, character migration, owner FK and orphan rejection"
+echo "PASS: fresh schema, hash-width migration, character migration, owner FK, global name uniqueness index and orphan rejection"
