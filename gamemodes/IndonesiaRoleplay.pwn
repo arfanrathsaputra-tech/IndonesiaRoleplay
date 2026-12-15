@@ -247,6 +247,7 @@ public OnPlayerDisconnect(playerid, reason)
     g_CharacterSpawnReady[playerid] = false;
     g_ActiveCharacterName[playerid][0] = EOS;
     g_CharacterPending[playerid] = false;
+    g_CharacterDialogOpen[playerid] = false;
     g_CharacterOperationToken[playerid]++;
     g_CharacterListCount[playerid] = 0;
     g_CharacterListRowCount[playerid] = 0;
