@@ -547,7 +547,7 @@ public OnPlayerRequestSpawn(playerid)
 public OnPlayerText(playerid, text[])
 {
     #pragma unused text
-    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0)
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid])
     {
         SendClientMessage(playerid, 0xE74C3CFF, "Chat hanya tersedia setelah karakter aktif.");
         return 0;
@@ -572,7 +572,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SendClientMessage(playerid, 0xE74C3CFF, "Anda harus login terlebih dahulu.");
         return 1;
     }
-    if (!g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0)
+    if (!g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid])
     {
         SendClientMessage(playerid, 0xE74C3CFF, "Anda harus memilih karakter terlebih dahulu.");
         return 1;
