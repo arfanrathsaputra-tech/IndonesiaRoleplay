@@ -9,7 +9,7 @@ Prerequisite: apply the fresh-install account schema in `database/indonesiarolep
 - Maximum **2 characters per account**.
 - Character names are **globally unique** across all accounts.
 - The global unique key uses `utf8mb4_unicode_ci`; comparisons are case-insensitive and accent-insensitive under this collation. The current runtime accepts 3-24 ASCII letters, digits, and single underscores (no leading/trailing or repeated underscores); database collation remains the final uniqueness authority.
-- The two-character limit is enforced in the database by a BEFORE INSERT trigger that atomically increments `accounts.character_slots_used` only while below two. The AFTER DELETE trigger releases a slot. A BEFORE UPDATE trigger makes ownership immutable. This avoids a count-then-insert race and applies regardless of which application path issues the INSERT. The Pawn runtime must still show a friendly limit message when the database rejects a third character.
+- The two-character limit is enforced in the database by a BEFORE INSERT trigger that atomically increments `accounts.character_slots_used` only while below two. The trigger raises SQL error `1644` explicitly for the limit/account-unavailable condition. The AFTER DELETE trigger releases a slot. A BEFORE UPDATE trigger makes ownership immutable. This avoids a count-then-insert race and applies regardless of which application path issues the INSERT. The Pawn runtime maps error `1644` to a friendly slot-limit message.
 
 ## Data ownership
 
