@@ -1,0 +1,40 @@
+name: BR9LO SFTP Connection Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-sftp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Install SFTP client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sshpass openssh-client
+
+      - name: Test SFTP authentication and directory listing
+        env:
+          SSHPASS: ${{ secrets.BR9LO_SFTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SSHPASS:-}" ]; then
+            echo "::error::GitHub Actions secret BR9LO_SFTP_PASSWORD is missing or empty."
+            exit 1
+          fi
+
+          sshpass -e sftp \
+            -oBatchMode=no \
+            -oConnectTimeout=15 \
+            -oStrictHostKeyChecking=accept-new \
+            -P 2022 \
+            nicloreal.48d56631@node6.br9lo.com <<'SFTP'
+          pwd
+          ls
+          bye
+          SFTP
