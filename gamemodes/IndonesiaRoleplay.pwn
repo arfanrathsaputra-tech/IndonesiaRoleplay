@@ -39,7 +39,7 @@ new g_CharacterListCount[MAX_PLAYERS];
 new g_CharacterListRowCount[MAX_PLAYERS];
 new g_CharacterPage[MAX_PLAYERS];
 new bool:g_CharacterHasNextPage[MAX_PLAYERS];
-new g_CharacterListIDs[MAX_PLAYERS][20];
+new g_CharacterListIDs[MAX_PLAYERS][22];
 new g_CharacterListNames[MAX_PLAYERS][20][25];
 new bool:g_AuthPending[MAX_PLAYERS];
 new bool:g_DatabasePending[MAX_PLAYERS];
@@ -247,6 +247,9 @@ public OnPlayerDisconnect(playerid, reason)
     g_CharacterPending[playerid] = false;
     g_CharacterOperationToken[playerid]++;
     g_CharacterListCount[playerid] = 0;
+    g_CharacterListRowCount[playerid] = 0;
+    g_CharacterPage[playerid] = 0;
+    g_CharacterHasNextPage[playerid] = false;
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = false;
     g_DatabaseFailed[playerid] = false;
@@ -419,6 +422,15 @@ public OnCharacterList(playerid, sessionToken, operationToken)
         if (strlen(dialogText) + strlen(line) >= sizeof dialogText - 1) break;
         strcat(dialogText, line, sizeof dialogText);
         g_CharacterListCount[playerid]++;
+    }
+
+    if (g_CharacterListCount[playerid] == 0 && g_CharacterPage[playerid] > 0)
+    {
+        g_CharacterPage[playerid]--;
+        SendClientMessage(playerid, 0xE7B84BFF,
+            "Halaman berubah karena data karakter diperbarui. Daftar dimuat ulang.");
+        StartCharacterList(playerid);
+        return 1;
     }
 
     if (g_CharacterListCount[playerid] == 0 && g_CharacterPage[playerid] == 0)
