@@ -262,3 +262,8 @@ grep -Fq 'openmp-mysql-connect-smoke.log' .github/workflows/build-staging.yml ||
 grep -Fq '"docs/**"' .github/workflows/build-staging.yml || fail "documentation changes are not included in CI path filters"
 pass "disposable MariaDB service, Pawn SELECT probe and CI wiring present"
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
+
+# Character activation gate: chat and commands remain unavailable until spawn policy is ready.
+grep -Fq 'g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid]' "$source_file" || fail "chat must remain blocked until character spawn is ready"
+grep -Fq 'if (!g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid])' "$source_file" || fail "commands must remain blocked until character spawn is ready"
+pass "chat, commands and spawn are gated on a fully ready character"
