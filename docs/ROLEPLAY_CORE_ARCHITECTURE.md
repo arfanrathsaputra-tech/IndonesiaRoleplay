@@ -1,14 +1,14 @@
 # IndonesiaRoleplay core architecture and implementation roadmap
 
-Status: roadmap and acceptance contract. Character schema, account-owned list/create/verify flow, and empty persistent-state tables are implemented on draft PR #51; runtime state loading/saving and gameplay activation are not implemented.
+Status: roadmap and acceptance contract. Character schema, account-owned list/create/verify flow, empty persistent-state tables, and fail-closed asynchronous state loading are implemented on draft PR #51; runtime saving and gameplay activation are not implemented.
 Baseline: PR #51 working branch `feature/character-creation-runtime`, based on `feature/character-foundation-schema`.
 Scope: record verified implementation, safe module boundaries, and acceptance gates before expanding the current development gamemode.
 
 ## 1. Current verified baseline
 
-The current Pawn gamemode supports account lookup, BCrypt registration/login, a login-attempt limit, spectating before authentication, and an account-owned character list/create/select-verification flow. Character creation is limited to two per account with database-enforced global name uniqueness. Migration 003 adds empty per-character position/stat rows and constraints, but the Pawn runtime does not yet load or save these values. Spawn, chat, commands, and gameplay remain gated; `/stats` is a placeholder. Jobs, economy, vehicles, properties, factions, administration, and roleplay chat are not implemented.
+The current Pawn gamemode supports account lookup, BCrypt registration/login, a login-attempt limit, spectating before authentication, and an account-owned character list/create/select-verification flow. Character creation is limited to two per account with database-enforced global name uniqueness. Migration 003 adds per-character position/stat rows and constraints. The Pawn runtime now asynchronously reads all nine state fields using both character and account ownership predicates, checks NULLs and value bounds, and keeps the snapshot server-side; it does not yet save these values or activate gameplay. Spawn, chat, commands, and gameplay remain gated; `/stats` is a placeholder. Jobs, economy, vehicles, properties, factions, administration, and roleplay chat are not implemented.
 
-CI run #217 on PR #51 head `985a1ee0734f5f7494b3fbdbecbdd69bebd39d8f` passed Pawn compilation/AMX verification, headless protocol checks, disposable MariaDB migrations, isolated Linux x86 open.mp/plugin startup, and a MySQL R41-4 async-query smoke test. This does not establish gameplay-client behavior or production-host compatibility. Authentication runtime cases AUTH-01 through AUTH-17 remain unexecuted.
+CI run #217 on PR #51 head `985a1ee0734f5f7494b3fbdbecbdd69bebd39d8f` passed Pawn compilation/AMX verification, headless protocol checks, disposable MariaDB migrations, isolated Linux x86 open.mp/plugin startup, and a MySQL R41-4 async-query smoke test. The new state-loader changes are awaiting their own CI result. This does not establish gameplay-client behavior or production-host compatibility. Authentication runtime cases AUTH-01 through AUTH-19 remain unexecuted.
 
 ## 2. Architecture principles
 
