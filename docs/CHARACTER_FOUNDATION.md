@@ -2,6 +2,7 @@
 
 Status: schema policy and disposable MariaDB constraints are implemented; account-owned character list/create/verify flow is implemented on the draft runtime branch. Spawn and gameplay activation remain deliberately blocked.
 Migration: `database/migrations/002_characters.sql`
+Persistent state extension: `database/migrations/003_character_persistence.sql` (see `docs/CHARACTER_PERSISTENCE.md`). This adds empty position/stat snapshots only; runtime loading and spawn policy remain pending.
 Prerequisite: apply the fresh-install account schema in `database/indonesiaroleplay.sql` first.
 
 ## Approved character policy
