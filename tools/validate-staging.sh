@@ -259,3 +259,23 @@ pass "character SQL error codes are explicit and integration-tested"
 
 grep -Fq 'g_CharacterCreateDialogOpen[playerid] = false;' "$source_file" || fail "character create dialog state must reset on connect and disconnect"
 pass "character create dialog state is cleared during session teardown"
+
+# Character selection is identity-only until persistent state and spawn policy are approved.
+for callback in OnCharacterVerify OnCharacterReadback; do
+  callback_block="$(sed -n "/^public ${callback}/,/^}/p" "$source_file")"
+  [[ -n "$callback_block" ]] || fail "${callback} callback missing"
+  grep -Fq 'g_CharacterSpawnReady[playerid] = false;' <<<"$callback_block" || fail "${callback} must not enable spawn before persistent state load"
+done
+for callback in OnPlayerRequestSpawn OnPlayerSpawn OnPlayerText OnPlayerCommandText; do
+  callback_block="$(sed -n "/^public ${callback}/,/^}/p" "$source_file")"
+  [[ -n "$callback_block" ]] || fail "${callback} gate callback missing"
+  grep -Fq '!g_CharacterSpawnReady[playerid]' <<<"$callback_block" || fail "${callback} must remain locked until explicit spawn readiness"
+done
+request_spawn_block="$(sed -n '/^public OnPlayerRequestSpawn/,/^}/p' "$source_file")"
+grep -Fq 'return 0;' <<<"$request_spawn_block" || fail "spawn request must be denied before readiness"
+spawn_block="$(sed -n '/^public OnPlayerSpawn/,/^}/p' "$source_file")"
+grep -Fq 'TogglePlayerSpectating(playerid, true);' <<<"$spawn_block" || fail "unauthorized spawn must return player to spectating"
+list_block="$(sed -n '/^public OnCharacterList/,/^}/p' "$source_file")"
+grep -Fq '+ Buat karakter baru' <<<"$list_block" || fail "empty and non-empty character lists must expose create action"
+grep -Fq 'group: ${{ github.workflow }}-${{ github.ref }}' .github/workflows/build-staging.yml || fail "workflow concurrency must be isolated by ref"
+pass "character state/spawn gates and per-ref CI cancellation isolation present"
