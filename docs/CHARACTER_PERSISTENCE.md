@@ -36,3 +36,9 @@ These decisions must be approved and tested before the runtime starts players in
 ## Validation
 
 `tools/test-character-migration.sh` applies all migrations to disposable MariaDB 10.11 and verifies state backfill, automatic state-row creation, all-null initialization, complete-snapshot constraints, valid state updates, and foreign-key cascade cleanup. Passing this test does not prove Pawn runtime loading, player lifecycle saves, or in-game spawn correctness.
+## Runtime API and value-integrity notes
+
+- This branch is pinned to BlueG MySQL R41-4. Read floating-point columns with `cache_get_value_name_float(row, column, value)`, integer columns with `cache_get_value_name_int(row, column, value)`, and test nullable columns with `cache_is_value_name_null(row, column, is_null)`; these APIs write through reference parameters. Do not copy return-value examples from other MySQL plugin forks into this runtime.
+- Check every nullable position/stat column before reading it. A row existing is not sufficient: every field in the corresponding snapshot must be non-NULL before it can be considered loadable.
+- open.mp documents that player health readback is rounded to integer values, and clients only report health up to 255. Any health/armor range policy must account for this behavior and be tested against the pinned server/client combination before state loading or saving is enabled.
+- Position, angle, interior, virtual-world, skin, health, and armor values must be validated in the server before a complete snapshot is written. The database CHECK constraints are a second integrity boundary, not a substitute for runtime validation.
