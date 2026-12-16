@@ -668,6 +668,13 @@ public OnCharacterReadback(playerid, sessionToken, operationToken, characterID)
     return 1;
 }
 
+stock bool:IsCharacterStateColumnNull(row, const columnName[])
+{
+    new bool:isNull;
+    cache_is_value_name_null(row, columnName, isNull);
+    return isNull;
+}
+
 stock StartCharacterStateLoad(playerid, characterID)
 {
     if (!IsPlayerConnected(playerid) || !g_LoggedIn[playerid] ||
@@ -726,15 +733,15 @@ public OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterI
         return 1;
     }
 
-    if (cache_is_value_name_null(0, "pos_x") ||
-        cache_is_value_name_null(0, "pos_y") ||
-        cache_is_value_name_null(0, "pos_z") ||
-        cache_is_value_name_null(0, "angle") ||
-        cache_is_value_name_null(0, "interior_id") ||
-        cache_is_value_name_null(0, "virtual_world") ||
-        cache_is_value_name_null(0, "skin_id") ||
-        cache_is_value_name_null(0, "health") ||
-        cache_is_value_name_null(0, "armor"))
+    if (IsCharacterStateColumnNull(0, "pos_x") ||
+        IsCharacterStateColumnNull(0, "pos_y") ||
+        IsCharacterStateColumnNull(0, "pos_z") ||
+        IsCharacterStateColumnNull(0, "angle") ||
+        IsCharacterStateColumnNull(0, "interior_id") ||
+        IsCharacterStateColumnNull(0, "virtual_world") ||
+        IsCharacterStateColumnNull(0, "skin_id") ||
+        IsCharacterStateColumnNull(0, "health") ||
+        IsCharacterStateColumnNull(0, "armor"))
     {
         SendClientMessage(playerid, 0xE7B84BFF,
             "State karakter belum lengkap. Tidak ada nilai awal otomatis; spawn tetap terkunci.");
