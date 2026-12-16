@@ -1,7 +1,7 @@
 # IndonesiaRoleplay core architecture and implementation roadmap
 
 Status: roadmap and acceptance contract. Character schema, account-owned list/create/verify flow, and empty persistent-state tables are implemented on draft PR #51; runtime state loading/saving and gameplay activation are not implemented.
-Baseline: PR #51 head `985a1ee0734f5f7494b3fbdbecbdd69bebd39d8f` (feature/character-creation-runtime), based on `feature/character-foundation-schema`.
+Baseline: PR #51 working branch `feature/character-creation-runtime` (current documentation commit `94dbbc5d1f6efed09624805a0217ec494994dfaa`), based on `feature/character-foundation-schema`.
 Scope: record verified implementation, safe module boundaries, and acceptance gates before expanding the current development gamemode.
 
 ## 1. Current verified baseline
@@ -152,7 +152,7 @@ Until decisions are made, implement infrastructure and tests only; do not invent
 | Isolated Linux x86 open.mp/plugin startup | Verified by CI run #217 |
 | MySQL R41-4 async query against disposable MariaDB | Verified by CI run #217 |
 | Runtime character-state load/save and recovery | Not implemented |
-| In-game spawn and gameplay-client behavior | Not tested; deliberately gated |
+| In-game spawn and gameplay-client behavior | Not tested; deliberately gated; repository contains no map/interior assets or approved spawn reference |
 | AUTH-01..AUTH-17 end-to-end | Planned; not executed |
 | Jobs, economy, vehicles, properties, factions, administration | Not implemented |
 | BR9LO production readiness | Not established; production operations not authorized |
