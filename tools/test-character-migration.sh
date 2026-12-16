@@ -66,13 +66,14 @@ query "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_C
 
 # New characters receive empty position/stat rows; complete snapshots are accepted.
 state_char_id="$(query "SELECT id FROM characters WHERE character_name='CI_Character_One'")"
+empty_state_char_id="$(query "SELECT id FROM characters WHERE character_name='CI_Character_Two'")"
 [[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x IS NULL AND pos_y IS NULL AND pos_z IS NULL AND angle IS NULL AND interior_id IS NULL AND virtual_world IS NULL")" == "1" ]] || { echo "FAIL: new character position row must start empty" >&2; exit 1; }
 [[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id IS NULL AND health IS NULL AND armor IS NULL")" == "1" ]] || { echo "FAIL: new character stats row must start empty" >&2; exit 1; }
 query "UPDATE character_positions SET pos_x=123.4567,pos_y=-12.3,pos_z=8.0,angle=90.0,interior_id=0,virtual_world=0,updated_at=CURRENT_TIMESTAMP WHERE character_id=$state_char_id"
 query "UPDATE character_stats SET skin_id=0,health=100.0,armor=0.0,updated_at=CURRENT_TIMESTAMP WHERE character_id=$state_char_id"
 [[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x IS NOT NULL AND pos_y IS NOT NULL AND pos_z IS NOT NULL AND angle IS NOT NULL AND interior_id IS NOT NULL AND virtual_world IS NOT NULL")" == "1" ]] || { echo "FAIL: complete position snapshot was not stored" >&2; exit 1; }
 [[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id IS NOT NULL AND health IS NOT NULL AND armor IS NOT NULL")" == "1" ]] || { echo "FAIL: complete stats snapshot was not stored" >&2; exit 1; }
-expect_failure "UPDATE character_positions SET pos_x=1.0 WHERE character_id=$state_char_id" "partial position snapshots must be rejected"
+expect_failure "UPDATE character_positions SET pos_x=1.0 WHERE character_id=$empty_state_char_id" "partial position snapshots must be rejected"
 expect_failure "UPDATE character_positions SET angle=360.0 WHERE character_id=$state_char_id" "position angle must be below 360 degrees"
 expect_failure "UPDATE character_stats SET health=-1 WHERE character_id=$state_char_id" "negative health must be rejected"
 
@@ -85,9 +86,11 @@ expect_error_code 1062 "INSERT INTO characters (account_id,character_name) VALUE
 expect_failure "UPDATE characters SET account_id=$owner_b WHERE character_name='CI_Character_One'" "character ownership must be immutable"
 expect_failure "INSERT INTO characters (account_id,character_name) VALUES (4294967295,'CI_Orphan_Test')" "orphan character must be rejected"
 
-# Deleting a character releases exactly one slot.
+# Deleting a character releases exactly one slot and cascades its empty state rows.
 query "DELETE FROM characters WHERE account_id=$owner_a AND character_name='CI_Character_Two'"
 [[ "$(query "SELECT character_slots_used FROM accounts WHERE id=$owner_a")" == "1" ]] || { echo "FAIL: deleting character did not release slot" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$empty_state_char_id")" == "0" ]] || { echo "FAIL: deleted character position row was not cascaded" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$empty_state_char_id")" == "0" ]] || { echo "FAIL: deleted character stats row was not cascaded" >&2; exit 1; }
 query "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Replacement')"
 [[ "$(query "SELECT character_slots_used FROM accounts WHERE id=$owner_a")" == "2" ]] || { echo "FAIL: released slot could not be reused" >&2; exit 1; }
 
