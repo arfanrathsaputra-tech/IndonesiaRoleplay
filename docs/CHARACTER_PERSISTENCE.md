@@ -1,6 +1,6 @@
 # Character persistence contract
 
-Status: database storage foundation implemented on the draft runtime branch. Runtime load/save and spawn activation are not implemented by this migration.
+Status: database storage foundation and asynchronous, account-scoped state loading are implemented on the draft runtime branch. Runtime saving and spawn activation are not implemented.
 
 Migration: `database/migrations/003_character_persistence.sql`
 Prerequisites: fresh account schema, then migrations 001 and 002.
@@ -14,14 +14,15 @@ Prerequisites: fresh account schema, then migrations 001 and 002.
 - All-null or all-populated CHECK constraints prevent partially written position/stat snapshots. Facing angle must be in [0, 360); health and armor must be non-negative.
 - Values remain nullable until a separately approved initialization or save operation writes a complete snapshot. No spawn coordinates, interior/world, skin, health, armor, cash, bank balance, or inventory item is invented here.
 
-## Runtime contract still required
+## Runtime contract
 
-1. Load state asynchronously only after the character has been verified against both `character_id` and the authenticated `account_id`.
-2. Validate the current player session, selected character, operation token, and expected operation in every callback.
-3. Treat missing or incomplete position/stat rows as NOT READY. Do not call `SpawnPlayer`, clear spectating, enable chat, or enable commands because a row exists.
-4. Save only server-observed values; never accept client-supplied coordinates, skin, health, or armor as authoritative.
-5. Write a complete snapshot atomically and update timestamps only after the write succeeds.
-6. On database failure, stale callback, or partial state, remain fail-closed and do not set `g_CharacterSpawnReady`.
+1. Implemented: load state asynchronously after character verification, using both `character_id` and the authenticated `account_id` in the SQL predicate.
+2. Implemented: validate the current player session, selected character, operation token, and expected database operation in the callback.
+3. Implemented: check all nine nullable columns before reading values. Missing rows, NULL fields, or values outside the current storage safety bounds remain NOT READY.
+4. Implemented: retain the loaded snapshot in server-side player state only. Loading does not move the player, call `SpawnPlayer`, clear spectating, enable chat/commands, or set `g_CharacterSpawnReady`.
+5. Still required: save only server-observed values; never accept client-supplied coordinates, skin, health, or armor as authoritative.
+6. Still required: write a complete snapshot atomically and update timestamps only after the write succeeds.
+7. Still required: define save cadence, crash recovery, and disconnect handling. Do not depend on `OnPlayerDisconnect` as the only persistence mechanism.
 
 ## First-spawn area selection
 
@@ -44,7 +45,7 @@ These decisions must be approved and tested before the runtime starts players in
 `tools/test-character-migration.sh` applies all migrations to disposable MariaDB 10.11 and verifies state backfill, automatic state-row creation, all-null initialization, complete-snapshot constraints, valid state updates, and foreign-key cascade cleanup. Passing this test does not prove Pawn runtime loading, player lifecycle saves, or in-game spawn correctness.
 ## Runtime API and value-integrity notes
 
-- This branch is pinned to BlueG MySQL R41-4. Read floating-point columns with `cache_get_value_name_float(row, column, value)`, integer columns with `cache_get_value_name_int(row, column, value)`, and test nullable columns with `cache_is_value_name_null(row, column, is_null)`; these APIs write through reference parameters. Do not copy return-value examples from other MySQL plugin forks into this runtime.
+- This branch is pinned to BlueG MySQL R41-4. Read floating-point columns with `cache_get_value_name_float(row, column, value)`, integer columns with `cache_get_value_name_int(row, column, value)`, and test nullable columns with `cache_is_value_name_null(row, column, is_null)`; these APIs write through reference parameters. The runtime wraps the NULL call in `IsCharacterStateColumnNull` to avoid treating it as a boolean return value. Do not copy return-value examples from other MySQL plugin forks into this runtime.
 - Check every nullable position/stat column before reading it. A row existing is not sufficient: every field in the corresponding snapshot must be non-NULL before it can be considered loadable.
 - open.mp documents that player health readback is rounded to integer values, and clients only report health up to 255. Any health/armor range policy must account for this behavior and be tested against the pinned server/client combination before state loading or saving is enabled.
 - Position, angle, interior, virtual-world, skin, health, and armor values must be validated in the server before a complete snapshot is written. The database CHECK constraints are a second integrity boundary, not a substitute for runtime validation.
