@@ -22,6 +22,7 @@
 #define DB_OPERATION_CHARACTER_VERIFY (4)
 #define DB_OPERATION_CHARACTER_CREATE (5)
 #define DB_OPERATION_CHARACTER_READBACK (6)
+#define DB_OPERATION_CHARACTER_STATE_LOAD (7)
 #define DIALOG_CHARACTER_LIST (1002)
 #define DIALOG_CHARACTER_CREATE (1003)
 #define MAX_AUTH_QUERY_LENGTH (512)
@@ -34,6 +35,16 @@ new g_AccountID[MAX_PLAYERS];
 new g_CharacterID[MAX_PLAYERS];
 new bool:g_CharacterSelected[MAX_PLAYERS];
 new bool:g_CharacterSpawnReady[MAX_PLAYERS];
+new bool:g_CharacterStateLoaded[MAX_PLAYERS];
+new Float:g_CharacterPosX[MAX_PLAYERS];
+new Float:g_CharacterPosY[MAX_PLAYERS];
+new Float:g_CharacterPosZ[MAX_PLAYERS];
+new Float:g_CharacterAngle[MAX_PLAYERS];
+new g_CharacterInterior[MAX_PLAYERS];
+new g_CharacterVirtualWorld[MAX_PLAYERS];
+new g_CharacterSkin[MAX_PLAYERS];
+new Float:g_CharacterHealth[MAX_PLAYERS];
+new Float:g_CharacterArmor[MAX_PLAYERS];
 new g_ActiveCharacterName[MAX_PLAYERS][25];
 new bool:g_CharacterPending[MAX_PLAYERS];
 new bool:g_CharacterDialogOpen[MAX_PLAYERS];
@@ -62,6 +73,7 @@ forward OnCharacterList(playerid, sessionToken, operationToken);
 forward OnCharacterVerify(playerid, sessionToken, operationToken, characterID);
 forward OnCharacterCreated(playerid, sessionToken, operationToken);
 forward OnCharacterReadback(playerid, sessionToken, operationToken, characterID);
+forward OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterID);
 forward OnAccountRegistered(playerid, sessionToken);
 forward OnPasswordHashed(playerid, hashid, targetid, sessionToken);
 forward OnPasswordVerified(playerid, bool:success, targetid, sessionToken);
@@ -198,6 +210,16 @@ public OnPlayerConnect(playerid)
     g_CharacterID[playerid] = 0;
     g_CharacterSelected[playerid] = false;
     g_CharacterSpawnReady[playerid] = false;
+    g_CharacterStateLoaded[playerid] = false;
+    g_CharacterPosX[playerid] = 0.0;
+    g_CharacterPosY[playerid] = 0.0;
+    g_CharacterPosZ[playerid] = 0.0;
+    g_CharacterAngle[playerid] = 0.0;
+    g_CharacterInterior[playerid] = 0;
+    g_CharacterVirtualWorld[playerid] = 0;
+    g_CharacterSkin[playerid] = 0;
+    g_CharacterHealth[playerid] = 0.0;
+    g_CharacterArmor[playerid] = 0.0;
     g_ActiveCharacterName[playerid][0] = EOS;
     g_CharacterPending[playerid] = false;
     g_CharacterDialogOpen[playerid] = false;
@@ -330,7 +352,8 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
         strcmp(callback, "OnCharacterList", true) != 0 &&
         strcmp(callback, "OnCharacterVerify", true) != 0 &&
         strcmp(callback, "OnCharacterCreated", true) != 0 &&
-        strcmp(callback, "OnCharacterReadback", true) != 0)
+        strcmp(callback, "OnCharacterReadback", true) != 0 &&
+        strcmp(callback, "OnCharacterStateLoaded", true) != 0)
     {
         return 1;
     }
@@ -341,6 +364,7 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
     else if (strcmp(callback, "OnCharacterVerify", true) == 0) failedOperation = DB_OPERATION_CHARACTER_VERIFY;
     else if (strcmp(callback, "OnCharacterCreated", true) == 0) failedOperation = DB_OPERATION_CHARACTER_CREATE;
     else if (strcmp(callback, "OnCharacterReadback", true) == 0) failedOperation = DB_OPERATION_CHARACTER_READBACK;
+    else if (strcmp(callback, "OnCharacterStateLoaded", true) == 0) failedOperation = DB_OPERATION_CHARACTER_STATE_LOAD;
 
     printf("[IndonesiaRoleplay] Authentication query failed (error %d).", errorid);
 
@@ -625,10 +649,133 @@ public OnCharacterReadback(playerid, sessionToken, operationToken, characterID)
     g_CharacterID[playerid] = verifiedID;
     g_CharacterSelected[playerid] = true;
     g_CharacterSpawnReady[playerid] = false;
+    g_CharacterStateLoaded[playerid] = false;
     format(g_ActiveCharacterName[playerid], 25, "%s", characterName);
     TogglePlayerSpectating(playerid, true);
     SendClientMessage(playerid, 0x2ECC71FF,
-        "Karakter berhasil dibuat dan diverifikasi. Spawn belum tersedia; Anda tetap dalam spectating.");
+        "Karakter berhasil dibuat dan diverifikasi. Memeriksa state tersimpan; spawn tetap terkunci.");
+    StartCharacterStateLoad(playerid, verifiedID);
+    return 1;
+}
+
+stock StartCharacterStateLoad(playerid, characterID)
+{
+    if (!IsPlayerConnected(playerid) || !g_LoggedIn[playerid] ||
+        !g_CharacterSelected[playerid] || g_CharacterID[playerid] != characterID ||
+        g_AccountID[playerid] <= 0 || characterID <= 0 || g_CharacterPending[playerid]) return 0;
+
+    new query[MAX_AUTH_QUERY_LENGTH];
+    new operationToken = ++g_CharacterOperationToken[playerid];
+    mysql_format(g_SQL, query, sizeof query,
+        "SELECT p.pos_x, p.pos_y, p.pos_z, p.angle, p.interior_id, p.virtual_world, " ..
+        "s.skin_id, s.health, s.armor " ..
+        "FROM characters c " ..
+        "INNER JOIN character_positions p ON p.character_id = c.id " ..
+        "INNER JOIN character_stats s ON s.character_id = c.id " ..
+        "WHERE c.id = %d AND c.account_id = %d LIMIT 1",
+        characterID, g_AccountID[playerid]);
+
+    g_CharacterPending[playerid] = true;
+    g_DatabasePending[playerid] = true;
+    g_DatabaseOperation[playerid] = DB_OPERATION_CHARACTER_STATE_LOAD;
+    g_CharacterStateLoaded[playerid] = false;
+    if (!StoreDatabaseQuery(playerid, query, sizeof query))
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    if (!mysql_tquery(g_SQL, query, "OnCharacterStateLoaded", "iiii",
+        playerid, g_SessionToken[playerid], operationToken, characterID))
+    {
+        g_CharacterPending[playerid] = false;
+        g_DatabasePending[playerid] = false;
+        g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+        ClearDatabaseQuery(playerid);
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    return 1;
+}
+
+public OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] ||
+        g_CharacterID[playerid] != characterID || g_AccountID[playerid] <= 0 ||
+        !g_CharacterPending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_LOAD) return 1;
+
+    g_CharacterPending[playerid] = false;
+    g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
+    g_CharacterStateLoaded[playerid] = false;
+    g_CharacterSpawnReady[playerid] = false;
+
+    if (cache_num_rows() != 1)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF,
+            "State karakter tidak ditemukan atau tidak konsisten. Spawn tetap terkunci; hubungi administrator.");
+        return 1;
+    }
+
+    if (cache_is_value_name_null(0, "pos_x") ||
+        cache_is_value_name_null(0, "pos_y") ||
+        cache_is_value_name_null(0, "pos_z") ||
+        cache_is_value_name_null(0, "angle") ||
+        cache_is_value_name_null(0, "interior_id") ||
+        cache_is_value_name_null(0, "virtual_world") ||
+        cache_is_value_name_null(0, "skin_id") ||
+        cache_is_value_name_null(0, "health") ||
+        cache_is_value_name_null(0, "armor"))
+    {
+        SendClientMessage(playerid, 0xE7B84BFF,
+            "State karakter belum lengkap. Tidak ada nilai awal otomatis; spawn tetap terkunci.");
+        return 1;
+    }
+
+    new interiorID, virtualWorld, skinID;
+    new Float:posX, Float:posY, Float:posZ, Float:angle, Float:health, Float:armor;
+    cache_get_value_name_float(0, "pos_x", posX);
+    cache_get_value_name_float(0, "pos_y", posY);
+    cache_get_value_name_float(0, "pos_z", posZ);
+    cache_get_value_name_float(0, "angle", angle);
+    cache_get_value_name_int(0, "interior_id", interiorID);
+    cache_get_value_name_int(0, "virtual_world", virtualWorld);
+    cache_get_value_name_int(0, "skin_id", skinID);
+    cache_get_value_name_float(0, "health", health);
+    cache_get_value_name_float(0, "armor", armor);
+
+    if (posX < -3000.0 || posX > 3000.0 ||
+        posY < -3000.0 || posY > 3000.0 ||
+        posZ < -1000.0 || posZ > 3000.0 ||
+        angle < 0.0 || angle >= 360.0 ||
+        interiorID < 0 || interiorID > 255 ||
+        virtualWorld < 0 ||
+        skinID < 0 || skinID > 311 || skinID == 74 ||
+        health <= 0.0 || health > 100.0 ||
+        armor < 0.0 || armor > 100.0)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF,
+            "State karakter berisi nilai di luar batas validasi. Spawn tetap terkunci; hubungi administrator.");
+        return 1;
+    }
+
+    g_CharacterPosX[playerid] = posX;
+    g_CharacterPosY[playerid] = posY;
+    g_CharacterPosZ[playerid] = posZ;
+    g_CharacterAngle[playerid] = angle;
+    g_CharacterInterior[playerid] = interiorID;
+    g_CharacterVirtualWorld[playerid] = virtualWorld;
+    g_CharacterSkin[playerid] = skinID;
+    g_CharacterHealth[playerid] = health;
+    g_CharacterArmor[playerid] = armor;
+    g_CharacterStateLoaded[playerid] = true;
+
+    SendClientMessage(playerid, 0x2ECC71FF,
+        "State karakter berhasil dimuat dan divalidasi. Spawn tetap terkunci sampai kebijakan spawn disetujui dan diuji.");
     return 1;
 }
 
@@ -698,10 +845,12 @@ public OnCharacterVerify(playerid, sessionToken, operationToken, characterID)
     g_CharacterID[playerid] = verifiedID;
     g_CharacterSelected[playerid] = true;
     g_CharacterSpawnReady[playerid] = false;
+    g_CharacterStateLoaded[playerid] = false;
     format(g_ActiveCharacterName[playerid], 25, "%s", characterName);
     TogglePlayerSpectating(playerid, true);
     SendClientMessage(playerid, 0x2ECC71FF,
-        "Karakter terverifikasi. Lokasi spawn belum dikonfigurasi; Anda tetap dalam spectating.");
+        "Karakter terverifikasi. Memuat state tersimpan; spawn tetap terkunci hingga kebijakan spawn diuji.");
+    StartCharacterStateLoad(playerid, verifiedID);
     return 1;
 }
 
