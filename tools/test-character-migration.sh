@@ -38,11 +38,21 @@ expect_error_code() {
   fi
 }
 
+# Seed a pre-existing character to verify migration backfill on upgrade.
+query "INSERT INTO accounts (username,password_hash) VALUES ('irp_ci_backfill_owner','ci-placeholder')"
+backfill_owner="$(query "SELECT id FROM accounts WHERE username='irp_ci_backfill_owner'")"
+query "INSERT INTO characters (account_id,character_name) VALUES ($backfill_owner,'CI_Backfill_Character')"
+"${mysql_cmd[@]}" < database/migrations/003_character_persistence.sql
+
 # Verify migration metadata.
 [[ "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND COLUMN_NAME IN ('id','account_id','character_name','created_at','last_played_at')")" == "5" ]] || { echo "FAIL: character columns missing" >&2; exit 1; }
 [[ "$(query "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND COLUMN_NAME='account_id' AND REFERENCED_TABLE_NAME='accounts' AND REFERENCED_COLUMN_NAME='id'")" == "1" ]] || { echo "FAIL: account ownership foreign key missing" >&2; exit 1; }
 [[ "$(query "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND INDEX_NAME='uq_characters_character_name' AND NON_UNIQUE=0 AND COLUMN_NAME='character_name'")" == "1" ]] || { echo "FAIL: global unique-name index missing" >&2; exit 1; }
 [[ "$(query "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='characters' AND TRIGGER_NAME IN ('characters_before_insert','characters_before_update','characters_after_delete')")" == "3" ]] || { echo "FAIL: character enforcement triggers missing" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('character_positions','character_stats')")" == "2" ]] || { echo "FAIL: persistent character state tables missing" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='characters_after_insert_state'")" == "1" ]] || { echo "FAIL: automatic character state trigger missing" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=(SELECT id FROM characters WHERE character_name='CI_Backfill_Character') AND pos_x IS NULL AND pos_y IS NULL AND pos_z IS NULL AND angle IS NULL AND interior_id IS NULL AND virtual_world IS NULL")" == "1" ]] || { echo "FAIL: existing character position row was not backfilled empty" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=(SELECT id FROM characters WHERE character_name='CI_Backfill_Character') AND skin_id IS NULL AND health IS NULL AND armor IS NULL")" == "1" ]] || { echo "FAIL: existing character stats row was not backfilled empty" >&2; exit 1; }
 
 # Create disposable accounts.
 query "INSERT INTO accounts (username,password_hash) VALUES ('irp_ci_owner_a','ci-placeholder'),('irp_ci_owner_b','ci-placeholder'),('irp_ci_owner_c','ci-placeholder')"
@@ -53,6 +63,19 @@ owner_c="$(query "SELECT id FROM accounts WHERE username='irp_ci_owner_c'")"
 # First account may create exactly two characters.
 query "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_One'),($owner_a,'CI_Character_Two')"
 [[ "$(query "SELECT character_slots_used FROM accounts WHERE id=$owner_a")" == "2" ]] || { echo "FAIL: slot counter did not reach two" >&2; exit 1; }
+
+# New characters receive empty position/stat rows; complete snapshots are accepted.
+state_char_id="$(query "SELECT id FROM characters WHERE character_name='CI_Character_One'")"
+[[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x IS NULL AND pos_y IS NULL AND pos_z IS NULL AND angle IS NULL AND interior_id IS NULL AND virtual_world IS NULL")" == "1" ]] || { echo "FAIL: new character position row must start empty" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id IS NULL AND health IS NULL AND armor IS NULL")" == "1" ]] || { echo "FAIL: new character stats row must start empty" >&2; exit 1; }
+query "UPDATE character_positions SET pos_x=123.4567,pos_y=-12.3,pos_z=8.0,angle=90.0,interior_id=0,virtual_world=0,updated_at=CURRENT_TIMESTAMP WHERE character_id=$state_char_id"
+query "UPDATE character_stats SET skin_id=0,health=100.0,armor=0.0,updated_at=CURRENT_TIMESTAMP WHERE character_id=$state_char_id"
+[[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x IS NOT NULL AND pos_y IS NOT NULL AND pos_z IS NOT NULL AND angle IS NOT NULL AND interior_id IS NOT NULL AND virtual_world IS NOT NULL")" == "1" ]] || { echo "FAIL: complete position snapshot was not stored" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id IS NOT NULL AND health IS NOT NULL AND armor IS NOT NULL")" == "1" ]] || { echo "FAIL: complete stats snapshot was not stored" >&2; exit 1; }
+expect_failure "UPDATE character_positions SET pos_x=1.0 WHERE character_id=$state_char_id" "partial position snapshots must be rejected"
+expect_failure "UPDATE character_positions SET angle=360.0 WHERE character_id=$state_char_id" "position angle must be below 360 degrees"
+expect_failure "UPDATE character_stats SET health=-1 WHERE character_id=$state_char_id" "negative health must be rejected"
+
 expect_error_code 1644 "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Three')" "third character must be rejected by the trigger"
 
 # Global uniqueness is case-insensitive under utf8mb4_unicode_ci.
@@ -95,7 +118,7 @@ fi
 [[ "$(query "SELECT COUNT(*) FROM characters WHERE account_id=$owner_c")" == "2" ]] || { echo "FAIL: concurrent inserts exceeded the two-character cap" >&2; rm -rf "$race_dir"; exit 1; }
 rm -rf "$race_dir"
 
-# Clean up only the disposable test rows.
-query "DELETE FROM characters WHERE account_id IN ($owner_a,$owner_b,$owner_c)"
-query "DELETE FROM accounts WHERE id IN ($owner_a,$owner_b,$owner_c)"
-echo "PASS: character schema, owner FK, global unique names, two-slot trigger, immutable ownership, slot release and concurrent final-slot enforcement"
+# Clean up only disposable fixtures, including the pre-migration backfill account.
+query "DELETE FROM characters WHERE account_id IN ($owner_a,$owner_b,$owner_c,$backfill_owner)"
+query "DELETE FROM accounts WHERE id IN ($owner_a,$owner_b,$owner_c,$backfill_owner)"
+echo "PASS: character identity constraints, persistent state backfill/creation, complete snapshots, and cascade cleanup"
