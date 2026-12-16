@@ -268,7 +268,7 @@ state_load_block="$(sed -n '/^public OnCharacterStateLoaded/,/^}/p' "$source_fil
 grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' <<<"$state_load_block" || fail "state load must reject stale operation tokens"
 grep -Fq 'g_CharacterID[playerid] != characterID' <<<"$state_load_block" || fail "state load must reject a changed selected character"
 for field in pos_x pos_y pos_z angle interior_id virtual_world skin_id health armor; do
-  grep -Fq "cache_is_value_name_null(0, \"$field\")" <<<"$state_load_block" || fail "state load must reject NULL $field"
+  grep -Fq "IsCharacterStateColumnNull(0, \"$field\")" <<<"$state_load_block" || fail "state load must reject NULL $field"
 done
 grep -Fq 'g_CharacterStateLoaded[playerid] = true;' <<<"$state_load_block" || fail "complete state must be marked loaded"
 grep -Fq 'g_CharacterSpawnReady[playerid] = false;' <<<"$state_load_block" || fail "state load must keep spawn disabled"
