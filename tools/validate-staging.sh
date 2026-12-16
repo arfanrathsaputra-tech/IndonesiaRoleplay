@@ -92,7 +92,7 @@ grep -Fq 'g_RegistrationAwaitingConfirmation[playerid] = true;' "$source_file" |
 grep -Fq 'g_AuthPending[targetid] = true;' "$source_file" || fail "registration persistence does not hold the authentication lock"
 grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
 ! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
-test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 7 || fail "all seven account/character query enqueue results must be checked"
+test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 8 || fail "all 8 account/character query enqueue results must be checked"
 grep -Fq 'appends a SQL comment containing the player ID and current session token' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose per-session SQL correlation"
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
 pass "async database failure and session-reuse guardrails present"
