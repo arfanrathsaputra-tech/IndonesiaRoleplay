@@ -23,9 +23,15 @@ Prerequisites: fresh account schema, then migrations 001 and 002.
 5. Write a complete snapshot atomically and update timestamps only after the write succeeds.
 6. On database failure, stale callback, or partial state, remain fail-closed and do not set `g_CharacterSpawnReady`.
 
+## First-spawn area selection
+
+Design decision: use the public park at **Pershing Square, Los Santos** as the first-spawn area candidate. It is a public park in central Los Santos, with City Hall on its southern side and the police headquarters on its eastern side; this gives new players a recognizable, neutral civic location without spawning inside an inaccessible building.
+
+The published map bounds for Pershing Square are approximately X 1441–1584 and Y -1722–-1578. These are area bounds, **not spawn coordinates**. Do not use the center or any object coordinate as a player spawn. The exact pedestrian point, ground Z, facing angle, collision clearance, road/traffic separation, and safe movement space must be verified in the unmodified game world before it is written to the database or used by Pawn. The current repository contains no map/interior assets and no in-game collision test, so the spawn remains disabled. For the base map, the intended initial context is exterior Los Santos (interior 0, virtual world 0), subject to runtime verification.
+
 ## Decisions deliberately not encoded
 
-- First-spawn location and fallback policy.
+- Exact first-spawn point, facing angle, and fallback policy (area selected; point not verified).
 - Initial skin and initial health/armor values.
 - Whether health/armor may exceed the normal game range due to server rules or effects.
 - Save cadence and crash-recovery semantics.
