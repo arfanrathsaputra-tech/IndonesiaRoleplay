@@ -275,6 +275,16 @@ public OnPlayerDisconnect(playerid, reason)
     g_CharacterID[playerid] = 0;
     g_CharacterSelected[playerid] = false;
     g_CharacterSpawnReady[playerid] = false;
+    g_CharacterStateLoaded[playerid] = false;
+    g_CharacterPosX[playerid] = 0.0;
+    g_CharacterPosY[playerid] = 0.0;
+    g_CharacterPosZ[playerid] = 0.0;
+    g_CharacterAngle[playerid] = 0.0;
+    g_CharacterInterior[playerid] = 0;
+    g_CharacterVirtualWorld[playerid] = 0;
+    g_CharacterSkin[playerid] = 0;
+    g_CharacterHealth[playerid] = 0.0;
+    g_CharacterArmor[playerid] = 0.0;
     g_ActiveCharacterName[playerid][0] = EOS;
     g_CharacterPending[playerid] = false;
     g_CharacterDialogOpen[playerid] = false;
@@ -667,12 +677,7 @@ stock StartCharacterStateLoad(playerid, characterID)
     new query[MAX_AUTH_QUERY_LENGTH];
     new operationToken = ++g_CharacterOperationToken[playerid];
     mysql_format(g_SQL, query, sizeof query,
-        "SELECT p.pos_x, p.pos_y, p.pos_z, p.angle, p.interior_id, p.virtual_world, " ..
-        "s.skin_id, s.health, s.armor " ..
-        "FROM characters c " ..
-        "INNER JOIN character_positions p ON p.character_id = c.id " ..
-        "INNER JOIN character_stats s ON s.character_id = c.id " ..
-        "WHERE c.id = %d AND c.account_id = %d LIMIT 1",
+        "SELECT p.pos_x, p.pos_y, p.pos_z, p.angle, p.interior_id, p.virtual_world, s.skin_id, s.health, s.armor FROM characters c INNER JOIN character_positions p ON p.character_id = c.id INNER JOIN character_stats s ON s.character_id = c.id WHERE c.id = %d AND c.account_id = %d LIMIT 1",
         characterID, g_AccountID[playerid]);
 
     g_CharacterPending[playerid] = true;
