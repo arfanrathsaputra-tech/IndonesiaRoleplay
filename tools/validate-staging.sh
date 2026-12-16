@@ -237,7 +237,6 @@ grep -Fq 'DatabaseProbe.amx' .github/workflows/build-staging.yml || fail "MySQL 
 grep -Fq 'openmp-mysql-connect-smoke.log' .github/workflows/build-staging.yml || fail "MySQL probe runtime log is not retained"
 grep -Fq '"docs/**"' .github/workflows/build-staging.yml || fail "documentation changes are not included in CI path filters"
 pass "disposable MariaDB service, Pawn SELECT probe and CI wiring present"
-printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
 
 # Character creation is account-scoped, asynchronous, duplicate-safe, and read back before selection.
 grep -Fq "INSERT INTO characters (account_id, character_name) VALUES (%d, '%e')" "$source_file" || fail "character insert must use authenticated account ID and escaped name"
@@ -279,3 +278,4 @@ list_block="$(sed -n '/^public OnCharacterList/,/^}/p' "$source_file")"
 grep -Fq '+ Buat karakter baru' <<<"$list_block" || fail "empty and non-empty character lists must expose create action"
 grep -Fq 'group: ${{ github.workflow }}-${{ github.ref }}' .github/workflows/build-staging.yml || fail "workflow concurrency must be isolated by ref"
 pass "character state/spawn gates and per-ref CI cancellation isolation present"
+printf '\nAll static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
