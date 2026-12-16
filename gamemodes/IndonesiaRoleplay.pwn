@@ -767,8 +767,8 @@ public OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterI
         interiorID < 0 || interiorID > 255 ||
         virtualWorld < 0 ||
         skinID < 0 || skinID > 311 || skinID == 74 ||
-        health <= 0.0 || health > 100.0 ||
-        armor < 0.0 || armor > 100.0)
+        health <= 0.0 || health > 255.0 ||
+        armor < 0.0 || armor > 255.0)
     {
         SendClientMessage(playerid, 0xE74C3CFF,
             "State karakter berisi nilai di luar batas validasi. Spawn tetap terkunci; hubungi administrator.");
