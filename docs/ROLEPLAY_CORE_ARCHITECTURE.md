@@ -1,7 +1,7 @@
 # IndonesiaRoleplay core architecture and implementation roadmap
 
 Status: roadmap and acceptance contract. Character schema, account-owned list/create/verify flow, and empty persistent-state tables are implemented on draft PR #51; runtime state loading/saving and gameplay activation are not implemented.
-Baseline: PR #51 working branch `feature/character-creation-runtime` (current documentation commit `94dbbc5d1f6efed09624805a0217ec494994dfaa`), based on `feature/character-foundation-schema`.
+Baseline: PR #51 working branch `feature/character-creation-runtime`, based on `feature/character-foundation-schema`.
 Scope: record verified implementation, safe module boundaries, and acceptance gates before expanding the current development gamemode.
 
 ## 1. Current verified baseline
