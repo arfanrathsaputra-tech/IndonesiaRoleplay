@@ -259,6 +259,23 @@ pass "character SQL error codes are explicit and integration-tested"
 grep -Fq 'g_CharacterCreateDialogOpen[playerid] = false;' "$source_file" || fail "character create dialog state must reset on connect and disconnect"
 pass "character create dialog state is cleared during session teardown"
 
+# Persistent character state is loaded asynchronously under both character and account identity.
+grep -Fq '#define DB_OPERATION_CHARACTER_STATE_LOAD (7)' "$source_file" || fail "character state load operation missing"
+grep -Fq 'forward OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterID);' "$source_file" || fail "character state callback declaration missing"
+grep -Fq 'WHERE c.id = %d AND c.account_id = %d LIMIT 1' "$source_file" || fail "state load must be scoped to character and owning account"
+state_load_block="$(sed -n '/^public OnCharacterStateLoaded/,/^}/p' "$source_file")"
+[[ -n "$state_load_block" ]] || fail "character state load callback missing"
+grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' <<<"$state_load_block" || fail "state load must reject stale operation tokens"
+grep -Fq 'g_CharacterID[playerid] != characterID' <<<"$state_load_block" || fail "state load must reject a changed selected character"
+for field in pos_x pos_y pos_z angle interior_id virtual_world skin_id health armor; do
+  grep -Fq "cache_is_value_name_null(0, \"$field\")" <<<"$state_load_block" || fail "state load must reject NULL $field"
+done
+grep -Fq 'g_CharacterStateLoaded[playerid] = true;' <<<"$state_load_block" || fail "complete state must be marked loaded"
+grep -Fq 'g_CharacterSpawnReady[playerid] = false;' <<<"$state_load_block" || fail "state load must keep spawn disabled"
+! grep -Eq 'SpawnPlayer\(|TogglePlayerSpectating\(playerid, false\)|SetPlayerPos\(' <<<"$state_load_block" || fail "state load callback must not activate spawn"
+grep -Fq 'strcmp(callback, "OnCharacterStateLoaded", true)' "$source_file" || fail "state load query errors must be handled"
+pass "account-scoped async character state loading, NULL checks and fail-closed spawn gate present"
+
 # Character selection is identity-only until persistent state and spawn policy are approved.
 for callback in OnCharacterVerify OnCharacterReadback; do
   callback_block="$(sed -n "/^public ${callback}/,/^}/p" "$source_file")"
