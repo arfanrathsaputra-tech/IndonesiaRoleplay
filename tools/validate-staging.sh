@@ -260,6 +260,8 @@ grep -Fq -- "--init-command='SET SESSION check_constraint_checks=ON'" tools/test
 grep -Fq 'chk_character_stats_complete' tools/test-character-migration.sh || fail "character stats CHECK constraint enforcement must be verified"
 grep -Fq 'UPDATE characters AS c' tools/test-character-migration.sh || fail "atomic character checkpoint SQL test missing"
 grep -Fq 'wrong account changed character position' tools/test-character-migration.sh || fail "wrong-account checkpoint isolation test missing"
+grep -Fq 'SELECT ROW_COUNT()' tools/test-character-migration.sh || fail "idempotent checkpoint affected-row regression test missing"
+grep -Fq 'idempotent save must demonstrate zero changed rows' tools/test-character-migration.sh || fail "idempotent checkpoint must assert zero changed rows explicitly"
 grep -Fq 'failed stats update partially changed position snapshot' tools/test-character-migration.sh || fail "multi-table checkpoint atomicity test missing"
 grep -Fq 'save without stats row partially changed position snapshot' tools/test-character-migration.sh || fail "missing-state-row checkpoint test missing"
 check_migration_line="$(grep -nF '"${mysql_cmd[@]}" < database/migrations/003_character_persistence.sql' tools/test-character-migration.sh | cut -d: -f1)"
