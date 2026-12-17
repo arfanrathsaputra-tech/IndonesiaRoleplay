@@ -256,6 +256,20 @@ grep -Fq 'expect_error_code 1644' tools/test-character-migration.sh || fail "cha
 grep -Fq 'expect_error_code 1062' tools/test-character-migration.sh || fail "duplicate-name SQL test must assert error code 1062"
 pass "character SQL error codes are explicit and integration-tested"
 
+grep -Fq -- "--init-command='SET SESSION check_constraint_checks=ON'" tools/test-character-migration.sh || fail "MariaDB CHECK constraints must be enabled for every SQL test connection"
+grep -Fq 'chk_character_stats_complete' tools/test-character-migration.sh || fail "character stats CHECK constraint enforcement must be verified"
+grep -Fq 'UPDATE characters AS c' tools/test-character-migration.sh || fail "atomic character checkpoint SQL test missing"
+grep -Fq 'wrong account changed character position' tools/test-character-migration.sh || fail "wrong-account checkpoint isolation test missing"
+grep -Fq 'SELECT ROW_COUNT()' tools/test-character-migration.sh || fail "idempotent checkpoint affected-row regression test missing"
+grep -Fq 'idempotent save must demonstrate zero changed rows' tools/test-character-migration.sh || fail "idempotent checkpoint must assert zero changed rows explicitly"
+grep -Fq 'failed stats update partially changed position snapshot' tools/test-character-migration.sh || fail "multi-table checkpoint atomicity test missing"
+grep -Fq 'save without stats row partially changed position snapshot' tools/test-character-migration.sh || fail "missing-state-row checkpoint test missing"
+check_migration_line="$(grep -nF '"${mysql_cmd[@]}" < database/migrations/003_character_persistence.sql' tools/test-character-migration.sh | cut -d: -f1)"
+check_constraint_line="$(grep -nF 'information_schema.CHECK_CONSTRAINTS' tools/test-character-migration.sh | cut -d: -f1)"
+test "$check_migration_line" -lt "$check_constraint_line" || fail "CHECK metadata must be inspected only after migration 003 is applied"
+grep -Fq 'INSERT INTO character_stats (character_id,skin_id,health,armor) VALUES ($state_char_id,7,88.0,12.0)' tools/test-character-migration.sh || fail "stats fixture must be restored before testing CHECK rejection after missing-row case"
+pass "owner-scoped atomic character checkpoint SQL regression tests present"
+
 grep -Fq 'g_CharacterCreateDialogOpen[playerid] = false;' "$source_file" || fail "character create dialog state must reset on connect and disconnect"
 pass "character create dialog state is cleared during session teardown"
 
