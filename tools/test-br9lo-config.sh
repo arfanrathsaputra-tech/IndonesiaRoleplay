@@ -68,9 +68,9 @@ fi
 
 # Reject an overlong line even when the overall file is below the file-size cap.
 {
-  printf 'BR9LO_SERVER_ID=server123\\nBR9LO_API_KEY='
-  head -c 1100 /dev/zero | tr '\\0' 'A'
-  printf '\\n'
+  printf 'BR9LO_SERVER_ID=server123\nBR9LO_API_KEY='
+  head -c 1100 /dev/zero | tr '\0' 'A'
+  printf '\n'
 } > "$config"
 chmod 600 "$config"
 if run_check >/dev/null 2>&1; then
