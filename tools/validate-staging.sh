@@ -324,6 +324,15 @@ grep -Fq 'BCRYPT_OPERATION_TIMEOUT_MS, false, "iiii"' "$source_file" || fail "bc
 grep -Fq 'g_BcryptOperationToken[playerid] != operationToken' <(sed -n '/^public OnBcryptTimeout/,/^}/p' "$source_file") || fail "stale bcrypt timeout must be rejected"
 grep -Fq 'KillTimer(g_BcryptTimeoutTimer[playerid]);' "$source_file" || fail "bcrypt timeout must be cancelled when operation finishes"
 grep -Fq 'g_BcryptTimeoutTimer[playerid] = 0;' <(sed -n '/^public OnBcryptTimeout/,/^}/p' "$source_file") || fail "fired bcrypt timeout must clear its timer ID"
+# Ensure every terminal path retires the timer and invalidates the operation identity.
+grep -Fq 'CancelBcryptTimeout(playerid);' <(sed -n '/^stock FailBcryptSession/,/^}/p' "$source_file") || fail "bcrypt failure must cancel its timer"
+grep -Fq 'CancelBcryptTimeout(playerid);' <(sed -n '/^stock FinishBcryptOperation/,/^}/p' "$source_file") || fail "bcrypt completion must cancel its timer"
+grep -Fq 'g_BcryptTimeoutTimer[playerid] = SetTimerEx' <(sed -n '/^stock StartBcryptOperation/,/^}/p' "$source_file") || fail "bcrypt timer ID must be stored"
+grep -Fq 'g_BcryptTimeoutTimer[playerid] == 0' <(sed -n '/^stock StartBcryptOperation/,/^}/p' "$source_file") || fail "bcrypt timer creation failure must fail closed"
+grep -Fq 'g_BcryptOperationToken[playerid]++' <(sed -n '/^public OnPlayerConnect/,/^}/p' "$source_file") || fail "new player session must invalidate old bcrypt operations"
+grep -Fq 'KillTimer(g_BcryptTimeoutTimer[playerid]);' <(sed -n '/^public OnPlayerDisconnect/,/^}/p' "$source_file") || fail "disconnect must cancel a pending bcrypt timer"
+grep -Fq 'g_BcryptOperationToken[playerid]++' <(sed -n '/^public OnPlayerDisconnect/,/^}/p' "$source_file") || fail "disconnect must invalidate pending bcrypt callbacks"
+pass "bcrypt failure, completion, connect, and disconnect cleanup validated"
 pass "bcrypt timeout cancellation and stale-operation protection present"
 
 printf '\nAll static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
