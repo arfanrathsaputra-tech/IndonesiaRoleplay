@@ -26,7 +26,7 @@ grep -Fq 'if (!g_LoggedIn[playerid])' "$source_file" || fail "unauthenticated co
 pass "authentication source guardrails present"
 grep -Fq 'stock FailBcryptSession(playerid)' "$source_file" || fail "BCrypt failure handler missing"
 grep -Fq 'stock StartBcryptOperation(playerid, operation)' "$source_file" || fail "BCrypt timeout scheduling missing"
-grep -Fq 'public OnBcryptTimeout(playerid, sessionToken, operation)' "$source_file" || fail "BCrypt timeout callback missing"
+grep -Fq 'public OnBcryptTimeout(playerid, sessionToken, operation, operationToken)' "$source_file" || fail "BCrypt timeout callback missing"
 grep -Fq 'FinishBcryptOperation(targetid, BCRYPT_OPERATION_HASH)' "$source_file" || fail "late hash callback is not guarded"
 grep -Fq 'FinishBcryptOperation(targetid, BCRYPT_OPERATION_VERIFY)' "$source_file" || fail "late verify callback is not guarded"
 grep -Fq 'if (!bcrypt_hash(playerid,' "$source_file" || fail "bcrypt_hash dispatch result is unchecked"
