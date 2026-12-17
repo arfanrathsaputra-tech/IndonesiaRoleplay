@@ -701,8 +701,8 @@ stock StartCharacterStateLoad(playerid, characterID)
     new query[MAX_AUTH_QUERY_LENGTH];
     new operationToken = ++g_CharacterOperationToken[playerid];
     mysql_format(g_SQL, query, sizeof query,
-        "SELECT p.pos_x, p.pos_y, p.pos_z, p.angle, p.interior_id, p.virtual_world, s.skin_id, s.health, s.armor FROM characters c INNER JOIN character_positions p ON p.character_id = c.id INNER JOIN character_stats s ON s.character_id = c.id WHERE c.id = %d AND c.account_id = %d LIMIT 1",
-        characterID, g_AccountID[playerid]);
+        "/* irp_state_load p=%d s=%d o=%d */ SELECT p.pos_x, p.pos_y, p.pos_z, p.angle, p.interior_id, p.virtual_world, s.skin_id, s.health, s.armor FROM characters c INNER JOIN character_positions p ON p.character_id = c.id INNER JOIN character_stats s ON s.character_id = c.id WHERE c.id = %d AND c.account_id = %d LIMIT 1",
+        playerid, g_SessionToken[playerid], operationToken, characterID, g_AccountID[playerid]);
 
     g_CharacterPending[playerid] = true;
     g_DatabasePending[playerid] = true;
