@@ -87,6 +87,18 @@ query "UPDATE characters AS c
 [[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x=222.25 AND pos_y=-33.5 AND pos_z=9.5 AND angle=180.0 AND interior_id=0 AND virtual_world=0")" == "1" ]] || { echo "FAIL: owner-scoped atomic save did not update the complete position snapshot" >&2; exit 1; }
 [[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id=7 AND health=88.0 AND armor=12.0")" == "1" ]] || { echo "FAIL: owner-scoped atomic save did not update the complete stats snapshot" >&2; exit 1; }
 
+# An idempotent write can match the owner and child rows while changing zero rows.
+# Keep timestamps untouched so the result is deterministic even across a second boundary.
+idempotent_rows="$(query "UPDATE characters AS c
+  INNER JOIN character_positions AS p ON p.character_id=c.id
+  INNER JOIN character_stats AS s ON s.character_id=c.id
+  SET p.pos_x=222.25,p.pos_y=-33.5,p.pos_z=9.5,p.angle=180.0,
+      p.interior_id=0,p.virtual_world=0,
+      s.skin_id=7,s.health=88.0,s.armor=12.0
+  WHERE c.id=$state_char_id AND c.account_id=$owner_a;
+  SELECT ROW_COUNT()")"
+[[ "$idempotent_rows" == "0" ]] || { echo "FAIL: idempotent save must demonstrate zero changed rows without implying missing ownership" >&2; exit 1; }
+
 # An account that does not own the character must not update either half.
 query "UPDATE characters AS c
   INNER JOIN character_positions AS p ON p.character_id=c.id
