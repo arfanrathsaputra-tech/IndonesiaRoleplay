@@ -99,6 +99,8 @@ A timer must not issue overlapping saves for one character. Shutdown must not as
 
 These tests must run against a disposable MariaDB instance and an isolated open.mp runtime with the exact pinned plugin binaries. SQL-only tests do not pass the Pawn callback or player-slot-reuse tests.
 
+Current database-level regression coverage has been added to `tools/test-character-migration.sh`: it exercises a single owner-scoped multi-table UPDATE, confirms a non-owner cannot change either table, verifies a CHECK failure does not partially update the position table, and verifies a missing stats row makes the joined save a no-op. `tools/validate-staging.sh` asserts that these regression cases remain present. This covers SQL semantics only; it does not implement or validate the Pawn async save callback, timer, disconnect handling, or player-slot reuse.
+
 ## 7. Spawn readiness remains a separate gate
 
 The current design identifies Pershing Square, Los Santos, as a candidate first-spawn area, but does not contain a verified pedestrian coordinate, ground Z, facing angle, collision clearance, or in-game client evidence. The map bounds are not spawn coordinates.
