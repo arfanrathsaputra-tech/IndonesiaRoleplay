@@ -288,6 +288,7 @@ grep -Fq 'g_CharacterStateLoaded[playerid] = true;' <<<"$state_load_block" || fa
 grep -Fq 'g_CharacterSpawnReady[playerid] = false;' <<<"$state_load_block" || fail "state load must keep spawn disabled"
 ! grep -Eq 'SpawnPlayer\(|TogglePlayerSpectating\(playerid, false\)|SetPlayerPos\(' <<<"$state_load_block" || fail "state load callback must not activate spawn"
 grep -Fq 'strcmp(callback, "OnCharacterStateLoaded", true)' "$source_file" || fail "state load query errors must be handled"
+grep -Fq 'g_CharacterStateLoadTimer[playerid] > 0' <(sed -n '/^public OnQueryError/,/^}/p' "$source_file") || fail "database error handler must cancel the matching state-load timeout"
 grep -Fq 'StartCharacterStateLoad(playerid, verifiedID);' <(sed -n '/^public OnCharacterVerify/,/^}/p' "$source_file") || fail "verified character must begin state loading"
 grep -Fq 'StartCharacterStateLoad(playerid, verifiedID);' <(sed -n '/^public OnCharacterReadback/,/^}/p' "$source_file") || fail "newly created character must begin state loading"
 grep -Fq 'g_CharacterStateLoaded[playerid] = false;' <(sed -n '/^public OnPlayerConnect/,/^}/p' "$source_file") || fail "loaded character state must reset on connect"
