@@ -21,7 +21,6 @@ mysql_cmd=(mysql --protocol=tcp --connect-timeout=5
 
 query() { "${mysql_cmd[@]}" --execute "$1"; }
 [[ "$(query "SELECT @@SESSION.check_constraint_checks")" == "1" ]] || { echo "FAIL: MariaDB CHECK constraint enforcement must be enabled for every test connection" >&2; exit 1; }
-[[ "$(query "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='character_stats' AND CONSTRAINT_NAME='chk_character_stats_complete'")" == "1" ]] || { echo "FAIL: character stats CHECK constraint is missing" >&2; exit 1; }
 expect_failure() {
   if query "$1" >/dev/null 2>&1; then
     echo "FAIL: SQL unexpectedly succeeded: $2" >&2
@@ -45,6 +44,7 @@ query "INSERT INTO accounts (username,password_hash) VALUES ('irp_ci_backfill_ow
 backfill_owner="$(query "SELECT id FROM accounts WHERE username='irp_ci_backfill_owner'")"
 query "INSERT INTO characters (account_id,character_name) VALUES ($backfill_owner,'CI_Backfill_Character')"
 "${mysql_cmd[@]}" < database/migrations/003_character_persistence.sql
+[[ "$(query "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='character_stats' AND CONSTRAINT_NAME='chk_character_stats_complete'")" == "1" ]] || { echo "FAIL: character stats CHECK constraint is missing" >&2; exit 1; }
 
 # Verify migration metadata.
 [[ "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND COLUMN_NAME IN ('id','account_id','character_name','created_at','last_played_at')")" == "5" ]] || { echo "FAIL: character columns missing" >&2; exit 1; }
@@ -113,6 +113,7 @@ query "UPDATE characters AS c
       s.skin_id=10,s.health=66.0,s.armor=6.0,s.updated_at=CURRENT_TIMESTAMP
   WHERE c.id=$state_char_id AND c.account_id=$owner_a"
 [[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x=222.25 AND pos_y=-33.5 AND pos_z=9.5")" == "1" ]] || { echo "FAIL: save without stats row partially changed position snapshot" >&2; exit 1; }
+query "INSERT INTO character_stats (character_id,skin_id,health,armor) VALUES ($state_char_id,7,88.0,12.0)"
 expect_failure "UPDATE character_positions SET pos_x=1.0 WHERE character_id=$empty_state_char_id" "partial position snapshots must be rejected"
 expect_failure "UPDATE character_positions SET angle=360.0 WHERE character_id=$state_char_id" "position angle must be below 360 degrees"
 expect_failure "UPDATE character_stats SET health=-1 WHERE character_id=$state_char_id" "negative health must be rejected"
