@@ -315,4 +315,15 @@ list_block="$(sed -n '/^public OnCharacterList/,/^}/p' "$source_file")"
 grep -Fq '+ Buat karakter baru' <<<"$list_block" || fail "empty and non-empty character lists must expose create action"
 grep -Fq 'group: ${{ github.workflow }}-${{ github.ref }}' .github/workflows/build-staging.yml || fail "workflow concurrency must be isolated by ref"
 pass "character state/spawn gates and per-ref CI cancellation isolation present"
+
+# Bcrypt timeout lifecycle must be tied to a tracked timer and a unique operation token.
+grep -Fq 'new g_BcryptTimeoutTimer[MAX_PLAYERS];' "$source_file" || fail "bcrypt timeout timer ID must be tracked per player"
+grep -Fq 'new g_BcryptOperationToken[MAX_PLAYERS];' "$source_file" || fail "bcrypt operation token must distinguish repeated operations"
+grep -Fq 'forward OnBcryptTimeout(playerid, sessionToken, operation, operationToken);' "$source_file" || fail "bcrypt timeout callback must carry its operation token"
+grep -Fq 'BCRYPT_OPERATION_TIMEOUT_MS, false, "iiii"' "$source_file" || fail "bcrypt timeout must carry the operation token"
+grep -Fq 'g_BcryptOperationToken[playerid] != operationToken' <(sed -n '/^public OnBcryptTimeout/,/^}/p' "$source_file") || fail "stale bcrypt timeout must be rejected"
+grep -Fq 'KillTimer(g_BcryptTimeoutTimer[playerid]);' "$source_file" || fail "bcrypt timeout must be cancelled when operation finishes"
+grep -Fq 'g_BcryptTimeoutTimer[playerid] = 0;' <(sed -n '/^public OnBcryptTimeout/,/^}/p' "$source_file") || fail "fired bcrypt timeout must clear its timer ID"
+pass "bcrypt timeout cancellation and stale-operation protection present"
+
 printf '\nAll static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
