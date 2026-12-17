@@ -119,7 +119,7 @@ upload_file() {
   load_config
   local localfile="${1:-}" remote_dir="${2:-/}" signed confirm
   [[ -f "$localfile" ]] || die "Usage: $0 upload /local/file /target-folder"
-  printf 'Server: %s\\nTarget folder: %s\\nLocal file: %s\\n' "$BR9LO_SERVER_ID" "$remote_dir" "$localfile"
+  printf 'Server: %s\nTarget folder: %s\nLocal file: %s\n' "$BR9LO_SERVER_ID" "$remote_dir" "$localfile"
   echo "WARNING: this writes a file to the BR9LO server. Back up first."
   read -r -p "Type UPLOAD-BR9LO to continue: " confirm
   [[ "$confirm" == "UPLOAD-BR9LO" ]] || die "Upload cancelled"
