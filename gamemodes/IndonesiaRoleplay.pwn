@@ -26,6 +26,7 @@
 #define DIALOG_CHARACTER_LIST (1002)
 #define DIALOG_CHARACTER_CREATE (1003)
 #define MAX_AUTH_QUERY_LENGTH (512)
+#define CHARACTER_STATE_LOAD_TIMEOUT_MS (30000)
 #define BCRYPT_OPERATION_HASH (1)
 #define BCRYPT_OPERATION_VERIFY (2)
 
@@ -74,6 +75,7 @@ forward OnCharacterVerify(playerid, sessionToken, operationToken, characterID);
 forward OnCharacterCreated(playerid, sessionToken, operationToken);
 forward OnCharacterReadback(playerid, sessionToken, operationToken, characterID);
 forward OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterID);
+forward OnCharacterStateLoadTimeout(playerid, sessionToken, operationToken, characterID);
 forward OnAccountRegistered(playerid, sessionToken);
 forward OnPasswordHashed(playerid, hashid, targetid, sessionToken);
 forward OnPasswordVerified(playerid, bool:success, targetid, sessionToken);
@@ -697,6 +699,13 @@ stock StartCharacterStateLoad(playerid, characterID)
         FailDatabaseSession(playerid);
         return 0;
     }
+    if (!SetTimerEx("OnCharacterStateLoadTimeout", CHARACTER_STATE_LOAD_TIMEOUT_MS, false, "iiii",
+        playerid, g_SessionToken[playerid], operationToken, characterID))
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
     if (!mysql_tquery(g_SQL, query, "OnCharacterStateLoaded", "iiii",
         playerid, g_SessionToken[playerid], operationToken, characterID))
     {
@@ -707,6 +716,23 @@ stock StartCharacterStateLoad(playerid, characterID)
         FailDatabaseSession(playerid);
         return 0;
     }
+    return 1;
+}
+
+public OnCharacterStateLoadTimeout(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] ||
+        g_CharacterID[playerid] != characterID || !g_CharacterPending[playerid] ||
+        !g_DatabasePending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_LOAD) return 1;
+
+    // Invalidate the exact pending load before failing closed. A late callback
+    // cannot affect this session or a later operation on the reused player slot.
+    g_CharacterPending[playerid] = false;
+    g_CharacterOperationToken[playerid]++;
+    FailDatabaseSession(playerid);
     return 1;
 }
 
