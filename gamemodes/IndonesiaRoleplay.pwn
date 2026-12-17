@@ -397,6 +397,11 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
             g_DatabaseQuery[playerid][0] != EOS &&
             strcmp(g_DatabaseQuery[playerid], query, false) == 0)
         {
+            if (g_CharacterStateLoadTimer[playerid] > 0)
+            {
+                KillTimer(g_CharacterStateLoadTimer[playerid]);
+                g_CharacterStateLoadTimer[playerid] = 0;
+            }
             g_DatabasePending[playerid] = false;
             g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
             ClearDatabaseQuery(playerid);
