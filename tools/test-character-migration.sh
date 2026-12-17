@@ -20,11 +20,20 @@ mysql_cmd=(mysql --protocol=tcp --connect-timeout=5
 "${mysql_cmd[@]}" < database/migrations/002_characters.sql
 
 query() { "${mysql_cmd[@]}" --execute "$1"; }
-expect_failure() {
-  if query "$1" >/dev/null 2>&1; then
-    echo "FAIL: SQL unexpectedly succeeded: $2" >&2
+expect_mysql_error() {
+  local statement="$1" expected_code="$2" label="$3" error_file
+  error_file="$(mktemp)"
+  if query "$statement" >/dev/null 2>"$error_file"; then
+    echo "FAIL: SQL unexpectedly succeeded: $label" >&2
+    rm -f "$error_file"
     exit 1
   fi
+  if ! grep -Eq "ERROR $expected_code \\(" "$error_file"; then
+    echo "FAIL: SQL failed with an unexpected error (expected MySQL $expected_code): $label" >&2
+    rm -f "$error_file"
+    exit 1
+  fi
+  rm -f "$error_file"
 }
 
 # Verify migration metadata.
@@ -42,14 +51,14 @@ owner_c="$(query "SELECT id FROM accounts WHERE username='irp_ci_owner_c'")"
 # First account may create exactly two characters.
 query "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_One'),($owner_a,'CI_Character_Two')"
 [[ "$(query "SELECT character_slots_used FROM accounts WHERE id=$owner_a")" == "2" ]] || { echo "FAIL: slot counter did not reach two" >&2; exit 1; }
-expect_failure "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Three')" "third character must be rejected"
+expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Three')" 1644 "third character must be rejected by the slot trigger"
 
 # Global uniqueness is case-insensitive under utf8mb4_unicode_ci.
-expect_failure "INSERT INTO characters (account_id,character_name) VALUES ($owner_b,'ci_character_one')" "global duplicate name must be rejected"
+expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES ($owner_b,'ci_character_one')" 1062 "global duplicate name must hit the unique index"
 
 # Ownership cannot be reassigned, and orphan rows are blocked by the FK.
-expect_failure "UPDATE characters SET account_id=$owner_b WHERE character_name='CI_Character_One'" "character ownership must be immutable"
-expect_failure "INSERT INTO characters (account_id,character_name) VALUES (4294967295,'CI_Orphan_Test')" "orphan character must be rejected"
+expect_mysql_error "UPDATE characters SET account_id=$owner_b WHERE character_name='CI_Character_One'" 1644 "character ownership must be rejected by the immutable-owner trigger"
+expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES (4294967295,'CI_Orphan_Test')" 1452 "orphan character must be rejected by the foreign key"
 
 # Deleting a character releases exactly one slot.
 query "DELETE FROM characters WHERE account_id=$owner_a AND character_name='CI_Character_Two'"
@@ -77,6 +86,16 @@ if [[ "$status_a" -eq 0 ]]; then success_count=$((success_count + 1)); fi
 if [[ "$status_b" -eq 0 ]]; then success_count=$((success_count + 1)); fi
 if [[ "$success_count" -ne 1 ]]; then
   echo "FAIL: concurrent final-slot inserts must have exactly one success (got $success_count)" >&2
+  rm -rf "$race_dir"
+  exit 1
+fi
+if [[ "$status_a" -ne 0 ]] && ! grep -Eq 'ERROR 1644 \(' "$race_dir/a.err"; then
+  echo "FAIL: concurrent insert A failed for an unexpected reason" >&2
+  rm -rf "$race_dir"
+  exit 1
+fi
+if [[ "$status_b" -ne 0 ]] && ! grep -Eq 'ERROR 1644 \(' "$race_dir/b.err"; then
+  echo "FAIL: concurrent insert B failed for an unexpected reason" >&2
   rm -rf "$race_dir"
   exit 1
 fi
