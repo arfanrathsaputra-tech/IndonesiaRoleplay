@@ -256,6 +256,8 @@ grep -Fq 'expect_error_code 1644' tools/test-character-migration.sh || fail "cha
 grep -Fq 'expect_error_code 1062' tools/test-character-migration.sh || fail "duplicate-name SQL test must assert error code 1062"
 pass "character SQL error codes are explicit and integration-tested"
 
+grep -Fq -- "--init-command='SET SESSION check_constraint_checks=ON'" tools/test-character-migration.sh || fail "MariaDB CHECK constraints must be enabled for every SQL test connection"
+grep -Fq 'chk_character_stats_complete' tools/test-character-migration.sh || fail "character stats CHECK constraint enforcement must be verified"
 grep -Fq 'UPDATE characters AS c' tools/test-character-migration.sh || fail "atomic character checkpoint SQL test missing"
 grep -Fq 'wrong account changed character position' tools/test-character-migration.sh || fail "wrong-account checkpoint isolation test missing"
 grep -Fq 'failed stats update partially changed position snapshot' tools/test-character-migration.sh || fail "multi-table checkpoint atomicity test missing"
