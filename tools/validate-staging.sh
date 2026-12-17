@@ -277,6 +277,7 @@ grep -Fq 'g_CharacterPending[playerid] = false;' <<<"$state_timeout_block" || fa
 grep -Fq 'g_CharacterOperationToken[playerid]++;' <<<"$state_timeout_block" || fail "state timeout must invalidate late callbacks"
 grep -Fq 'FailDatabaseSession(playerid);' <<<"$state_timeout_block" || fail "state timeout must fail closed"
 grep -Fq 'WHERE c.id = %d AND c.account_id = %d LIMIT 1' "$source_file" || fail "state load must be scoped to character and owning account"
+grep -Fq '/* irp_state_load p=%d s=%d o=%d */ SELECT' "$source_file" || fail "state load SQL error correlation must distinguish player session and operation"
 state_load_block="$(sed -n '/^public OnCharacterStateLoaded/,/^}/p' "$source_file")"
 [[ -n "$state_load_block" ]] || fail "character state load callback missing"
 grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' <<<"$state_load_block" || fail "state load must reject stale operation tokens"
