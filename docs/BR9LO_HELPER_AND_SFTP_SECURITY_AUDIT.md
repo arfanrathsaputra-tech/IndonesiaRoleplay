@@ -15,12 +15,12 @@ Implemented on this branch:
 - Group/other permission bits are rejected.
 - Duplicate and unknown keys are rejected.
 - Server ID and API key values are restricted to explicit character sets.
-- Local parser tests verify shell-expression rejection, duplicate/unknown keys, unsafe mode, and symlink rejection without network access.
+- Local parser tests verify shell-expression rejection, duplicate/unknown keys, unsafe mode, leaf and parent symlink rejection, oversized files, and overlong lines without network access.
 
 Remaining hardening:
 - The leaf-file symlink check and subsequent open are separate operations; a same-user local race is not eliminated.
 - Parent-directory ownership/symlink policy is not checked.
-- No explicit maximum config file size or line length is enforced.
+- The parser now rejects a symlinked `.config`/`br9lo` parent, requires the parent to be owned by the current user and not group/world-writable, requires the private config directory to be owned by the user with no group/other permissions, caps the file at 4 KiB, and caps each line at 1,024 characters. Regression tests cover parent-directory symlinks, oversized files, and overlong lines. The separate leaf symlink-check/open race remains a same-user TOCTOU limitation.
 
 ### 2. Termux HTTPS upload target and remote path
 
