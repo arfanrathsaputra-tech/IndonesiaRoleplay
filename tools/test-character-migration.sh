@@ -73,6 +73,44 @@ query "UPDATE character_positions SET pos_x=123.4567,pos_y=-12.3,pos_z=8.0,angle
 query "UPDATE character_stats SET skin_id=0,health=100.0,armor=0.0,updated_at=CURRENT_TIMESTAMP WHERE character_id=$state_char_id"
 [[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x IS NOT NULL AND pos_y IS NOT NULL AND pos_z IS NOT NULL AND angle IS NOT NULL AND interior_id IS NOT NULL AND virtual_world IS NOT NULL")" == "1" ]] || { echo "FAIL: complete position snapshot was not stored" >&2; exit 1; }
 [[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id IS NOT NULL AND health IS NOT NULL AND armor IS NOT NULL")" == "1" ]] || { echo "FAIL: complete stats snapshot was not stored" >&2; exit 1; }
+
+# A runtime checkpoint must update both state tables in one owner-scoped statement.
+query "UPDATE characters AS c
+  INNER JOIN character_positions AS p ON p.character_id=c.id
+  INNER JOIN character_stats AS s ON s.character_id=c.id
+  SET p.pos_x=222.25,p.pos_y=-33.5,p.pos_z=9.5,p.angle=180.0,
+      p.interior_id=0,p.virtual_world=0,p.updated_at=CURRENT_TIMESTAMP,
+      s.skin_id=7,s.health=88.0,s.armor=12.0,s.updated_at=CURRENT_TIMESTAMP
+  WHERE c.id=$state_char_id AND c.account_id=$owner_a"
+[[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x=222.25 AND pos_y=-33.5 AND pos_z=9.5 AND angle=180.0 AND interior_id=0 AND virtual_world=0")" == "1" ]] || { echo "FAIL: owner-scoped atomic save did not update the complete position snapshot" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id=7 AND health=88.0 AND armor=12.0")" == "1" ]] || { echo "FAIL: owner-scoped atomic save did not update the complete stats snapshot" >&2; exit 1; }
+
+# An account that does not own the character must not update either half.
+query "UPDATE characters AS c
+  INNER JOIN character_positions AS p ON p.character_id=c.id
+  INNER JOIN character_stats AS s ON s.character_id=c.id
+  SET p.pos_x=333.0,p.pos_y=333.0,p.pos_z=33.0,p.angle=90.0,
+      p.interior_id=0,p.virtual_world=0,p.updated_at=CURRENT_TIMESTAMP,
+      s.skin_id=8,s.health=77.0,s.armor=7.0,s.updated_at=CURRENT_TIMESTAMP
+  WHERE c.id=$state_char_id AND c.account_id=$owner_b"
+[[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x=222.25")" == "1" ]] || { echo "FAIL: wrong account changed character position" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id=7 AND health=88.0 AND armor=12.0")" == "1" ]] || { echo "FAIL: wrong account changed character stats" >&2; exit 1; }
+
+# A constraint failure in the stats half must roll back the position half too.
+expect_failure "UPDATE characters AS c INNER JOIN character_positions AS p ON p.character_id=c.id INNER JOIN character_stats AS s ON s.character_id=c.id SET p.pos_x=444.0,p.pos_y=444.0,p.pos_z=44.0,p.angle=45.0,p.interior_id=0,p.virtual_world=0,p.updated_at=CURRENT_TIMESTAMP,s.skin_id=9,s.health=-1.0,s.armor=1.0,s.updated_at=CURRENT_TIMESTAMP WHERE c.id=$state_char_id AND c.account_id=$owner_a" "invalid stats must reject the complete multi-table checkpoint"
+[[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x=222.25 AND pos_y=-33.5 AND pos_z=9.5")" == "1" ]] || { echo "FAIL: failed stats update partially changed position snapshot" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM character_stats WHERE character_id=$state_char_id AND skin_id=7 AND health=88.0 AND armor=12.0")" == "1" ]] || { echo "FAIL: failed multi-table update changed stats snapshot" >&2; exit 1; }
+
+# Missing either child row must make the joined save a no-op, not a partial write.
+query "DELETE FROM character_stats WHERE character_id=$state_char_id"
+query "UPDATE characters AS c
+  INNER JOIN character_positions AS p ON p.character_id=c.id
+  INNER JOIN character_stats AS s ON s.character_id=c.id
+  SET p.pos_x=555.0,p.pos_y=555.0,p.pos_z=55.0,p.angle=45.0,
+      p.interior_id=0,p.virtual_world=0,p.updated_at=CURRENT_TIMESTAMP,
+      s.skin_id=10,s.health=66.0,s.armor=6.0,s.updated_at=CURRENT_TIMESTAMP
+  WHERE c.id=$state_char_id AND c.account_id=$owner_a"
+[[ "$(query "SELECT COUNT(*) FROM character_positions WHERE character_id=$state_char_id AND pos_x=222.25 AND pos_y=-33.5 AND pos_z=9.5")" == "1" ]] || { echo "FAIL: save without stats row partially changed position snapshot" >&2; exit 1; }
 expect_failure "UPDATE character_positions SET pos_x=1.0 WHERE character_id=$empty_state_char_id" "partial position snapshots must be rejected"
 expect_failure "UPDATE character_positions SET angle=360.0 WHERE character_id=$state_char_id" "position angle must be below 360 degrees"
 expect_failure "UPDATE character_stats SET health=-1 WHERE character_id=$state_char_id" "negative health must be rejected"
