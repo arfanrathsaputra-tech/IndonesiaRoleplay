@@ -78,6 +78,14 @@ if run_check >/dev/null 2>&1; then
   exit 1
 fi
 
+# Reject a private config directory with group/other permissions.
+chmod 755 "$config_dir"
+if run_check >/dev/null 2>&1; then
+  echo "FAIL: permissive config directory was accepted" >&2
+  exit 1
+fi
+chmod 700 "$config_dir"
+
 # Reject symlinked parent directories, not only a symlink at the leaf file.
 rm -f "$config"
 mv "$home/.config" "$home/config-real"
