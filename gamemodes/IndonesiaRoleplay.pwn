@@ -48,6 +48,7 @@ new Float:g_CharacterHealth[MAX_PLAYERS];
 new Float:g_CharacterArmor[MAX_PLAYERS];
 new g_ActiveCharacterName[MAX_PLAYERS][25];
 new bool:g_CharacterPending[MAX_PLAYERS];
+new g_CharacterStateLoadTimer[MAX_PLAYERS];
 new bool:g_CharacterDialogOpen[MAX_PLAYERS];
 new bool:g_CharacterCreateDialogOpen[MAX_PLAYERS];
 new g_CharacterOperationToken[MAX_PLAYERS];
@@ -109,6 +110,11 @@ stock FailDatabaseSession(playerid)
 {
     if (!IsPlayerConnected(playerid)) return 0;
 
+    if (g_CharacterStateLoadTimer[playerid] > 0)
+    {
+        KillTimer(g_CharacterStateLoadTimer[playerid]);
+        g_CharacterStateLoadTimer[playerid] = 0;
+    }
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
     ClearDatabaseQuery(playerid);
@@ -206,6 +212,8 @@ public OnBcryptTimeout(playerid, sessionToken, operation)
 
 public OnPlayerConnect(playerid)
 {
+    if (g_CharacterStateLoadTimer[playerid] > 0) KillTimer(g_CharacterStateLoadTimer[playerid]);
+    g_CharacterStateLoadTimer[playerid] = 0;
     g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
     g_AccountID[playerid] = 0;
@@ -271,6 +279,8 @@ public OnPlayerConnect(playerid)
 
 public OnPlayerDisconnect(playerid, reason)
 {
+    if (g_CharacterStateLoadTimer[playerid] > 0) KillTimer(g_CharacterStateLoadTimer[playerid]);
+    g_CharacterStateLoadTimer[playerid] = 0;
     g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
     g_AccountID[playerid] = 0;
@@ -699,8 +709,9 @@ stock StartCharacterStateLoad(playerid, characterID)
         FailDatabaseSession(playerid);
         return 0;
     }
-    if (!SetTimerEx("OnCharacterStateLoadTimeout", CHARACTER_STATE_LOAD_TIMEOUT_MS, false, "iiii",
-        playerid, g_SessionToken[playerid], operationToken, characterID))
+    g_CharacterStateLoadTimer[playerid] = SetTimerEx("OnCharacterStateLoadTimeout", CHARACTER_STATE_LOAD_TIMEOUT_MS, false, "iiii",
+        playerid, g_SessionToken[playerid], operationToken, characterID);
+    if (!g_CharacterStateLoadTimer[playerid])
     {
         g_CharacterPending[playerid] = false;
         FailDatabaseSession(playerid);
@@ -728,8 +739,9 @@ public OnCharacterStateLoadTimeout(playerid, sessionToken, operationToken, chara
         g_CharacterOperationToken[playerid] != operationToken ||
         g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_LOAD) return 1;
 
-    // Invalidate the exact pending load before failing closed. A late callback
-    // cannot affect this session or a later operation on the reused player slot.
+    // The one-shot timer has fired. Invalidate the exact pending load before
+    // failing closed so a late callback cannot affect this or a reused slot.
+    g_CharacterStateLoadTimer[playerid] = 0;
     g_CharacterPending[playerid] = false;
     g_CharacterOperationToken[playerid]++;
     FailDatabaseSession(playerid);
@@ -745,6 +757,11 @@ public OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterI
         g_CharacterOperationToken[playerid] != operationToken ||
         g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_LOAD) return 1;
 
+    if (g_CharacterStateLoadTimer[playerid] > 0)
+    {
+        KillTimer(g_CharacterStateLoadTimer[playerid]);
+        g_CharacterStateLoadTimer[playerid] = 0;
+    }
     g_CharacterPending[playerid] = false;
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
