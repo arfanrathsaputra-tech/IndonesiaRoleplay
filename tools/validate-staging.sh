@@ -262,6 +262,10 @@ grep -Fq 'UPDATE characters AS c' tools/test-character-migration.sh || fail "ato
 grep -Fq 'wrong account changed character position' tools/test-character-migration.sh || fail "wrong-account checkpoint isolation test missing"
 grep -Fq 'failed stats update partially changed position snapshot' tools/test-character-migration.sh || fail "multi-table checkpoint atomicity test missing"
 grep -Fq 'save without stats row partially changed position snapshot' tools/test-character-migration.sh || fail "missing-state-row checkpoint test missing"
+check_migration_line="$(grep -nF '"${mysql_cmd[@]}" < database/migrations/003_character_persistence.sql' tools/test-character-migration.sh | cut -d: -f1)"
+check_constraint_line="$(grep -nF 'information_schema.CHECK_CONSTRAINTS' tools/test-character-migration.sh | cut -d: -f1)"
+test "$check_migration_line" -lt "$check_constraint_line" || fail "CHECK metadata must be inspected only after migration 003 is applied"
+grep -Fq 'INSERT INTO character_stats (character_id,skin_id,health,armor) VALUES ($state_char_id,7,88.0,12.0)' tools/test-character-migration.sh || fail "stats fixture must be restored before testing CHECK rejection after missing-row case"
 pass "owner-scoped atomic character checkpoint SQL regression tests present"
 
 grep -Fq 'g_CharacterCreateDialogOpen[playerid] = false;' "$source_file" || fail "character create dialog state must reset on connect and disconnect"
