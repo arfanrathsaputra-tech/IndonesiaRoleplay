@@ -48,6 +48,8 @@ This is a design example; the active R41-4 Pawn implementation must use its docu
 
 The statement must update both snapshots or neither. Missing state rows, lost ownership, or a deleted character must not be treated as a successful save. The callback must distinguish enqueue failure, SQL error, and a valid update result. Avoid logging full SQL, coordinates, credentials, or personal data.
 
+Do not use the affected-row count alone as the success signal. MariaDB UPDATE reports changed rows by default, not merely rows matched; an idempotent save whose values are already equal can legitimately report zero changed rows. Conversely, a zero-row result can also mean the owner/child-row join matched nothing. The runtime must disambiguate these cases, for example with an explicit per-snapshot revision/operation marker written by the same statement and verified in a follow-up owner-scoped readback. Do not assume timestamp updates solve this unless the chosen column precision and behavior are proven on MariaDB 10.11. The current schema uses second-precision TIMESTAMP columns.
+
 ## 4. Asynchronous callback and session safety
 
 Before dispatch:
