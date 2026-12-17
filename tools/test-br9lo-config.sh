@@ -58,4 +58,33 @@ if run_check >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "PASS: config parser rejects code execution, duplicate/unknown keys, unsafe permissions, and symlinks."
+# Reject a config file larger than the parser's bounded input.
+head -c 4097 /dev/zero > "$config"
+chmod 600 "$config"
+if run_check >/dev/null 2>&1; then
+  echo "FAIL: oversized config file was accepted" >&2
+  exit 1
+fi
+
+# Reject an overlong line even when the overall file is below the file-size cap.
+{
+  printf 'BR9LO_SERVER_ID=server123\\nBR9LO_API_KEY='
+  head -c 1100 /dev/zero | tr '\\0' 'A'
+  printf '\\n'
+} > "$config"
+chmod 600 "$config"
+if run_check >/dev/null 2>&1; then
+  echo "FAIL: overlong config line was accepted" >&2
+  exit 1
+fi
+
+# Reject symlinked parent directories, not only a symlink at the leaf file.
+rm -f "$config"
+mv "$home/.config" "$home/config-real"
+ln -s "$home/config-real" "$home/.config"
+if run_check >/dev/null 2>&1; then
+  echo "FAIL: symlinked config parent was accepted" >&2
+  exit 1
+fi
+
+echo "PASS: config parser rejects code execution, duplicate/unknown keys, unsafe permissions, symlinks, oversized files, and overlong lines."
