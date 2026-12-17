@@ -18,6 +18,7 @@ Prerequisites: fresh account schema, then migrations 001 and 002.
 
 1. Implemented: load state asynchronously after character verification, using both `character_id` and the authenticated `account_id` in the SQL predicate.
 2. Implemented: validate the current player session, selected character, operation token, and expected database operation in the callback.
+2a. Implemented: bound the asynchronous state-load wait to 30 seconds. The one-shot timer carries the session, operation, and character identity; success, SQL error, disconnect, and general fail-closed handling cancel it. Timeout invalidates the operation before failing the session, so a late callback cannot mutate the current or a reused player slot. The 30-second value is a defensive timeout, not a latency SLA.
 3. Implemented: check all nine nullable columns before reading values. Missing rows, NULL fields, or values outside the current storage safety bounds remain NOT READY.
 4. Implemented: retain the loaded snapshot in server-side player state only. Loading does not move the player, call `SpawnPlayer`, clear spectating, enable chat/commands, or set `g_CharacterSpawnReady`.
 5. Still required: save only server-observed values; never accept client-supplied coordinates, skin, health, or armor as authoritative.
