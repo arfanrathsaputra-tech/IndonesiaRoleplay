@@ -18,12 +18,47 @@
 #define DB_OPERATION_NONE (0)
 #define DB_OPERATION_ACCOUNT_CHECK (1)
 #define DB_OPERATION_ACCOUNT_REGISTER (2)
+#define DB_OPERATION_CHARACTER_LIST (3)
+#define DB_OPERATION_CHARACTER_VERIFY (4)
+#define DB_OPERATION_CHARACTER_CREATE (5)
+#define DB_OPERATION_CHARACTER_READBACK (6)
+#define DB_OPERATION_CHARACTER_STATE_LOAD (7)
+#define DIALOG_CHARACTER_LIST (1002)
+#define DIALOG_CHARACTER_CREATE (1003)
 #define MAX_AUTH_QUERY_LENGTH (512)
+#define CHARACTER_STATE_LOAD_TIMEOUT_MS (30000)
+#define BCRYPT_OPERATION_TIMEOUT_MS (30000)
 #define BCRYPT_OPERATION_HASH (1)
 #define BCRYPT_OPERATION_VERIFY (2)
 
 new MySQL:g_SQL = MYSQL_INVALID_HANDLE;
 new bool:g_LoggedIn[MAX_PLAYERS];
+new g_AccountID[MAX_PLAYERS];
+new g_CharacterID[MAX_PLAYERS];
+new bool:g_CharacterSelected[MAX_PLAYERS];
+new bool:g_CharacterSpawnReady[MAX_PLAYERS];
+new bool:g_CharacterStateLoaded[MAX_PLAYERS];
+new Float:g_CharacterPosX[MAX_PLAYERS];
+new Float:g_CharacterPosY[MAX_PLAYERS];
+new Float:g_CharacterPosZ[MAX_PLAYERS];
+new Float:g_CharacterAngle[MAX_PLAYERS];
+new g_CharacterInterior[MAX_PLAYERS];
+new g_CharacterVirtualWorld[MAX_PLAYERS];
+new g_CharacterSkin[MAX_PLAYERS];
+new Float:g_CharacterHealth[MAX_PLAYERS];
+new Float:g_CharacterArmor[MAX_PLAYERS];
+new g_ActiveCharacterName[MAX_PLAYERS][25];
+new bool:g_CharacterPending[MAX_PLAYERS];
+new g_CharacterStateLoadTimer[MAX_PLAYERS];
+new bool:g_CharacterDialogOpen[MAX_PLAYERS];
+new bool:g_CharacterCreateDialogOpen[MAX_PLAYERS];
+new g_CharacterOperationToken[MAX_PLAYERS];
+new g_CharacterListCount[MAX_PLAYERS];
+new g_CharacterListRowCount[MAX_PLAYERS];
+new g_CharacterPage[MAX_PLAYERS];
+new bool:g_CharacterHasNextPage[MAX_PLAYERS];
+new g_CharacterListIDs[MAX_PLAYERS][23];
+new g_CharacterListNames[MAX_PLAYERS][20][25];
 new bool:g_AuthPending[MAX_PLAYERS];
 new bool:g_DatabasePending[MAX_PLAYERS];
 new bool:g_DatabaseFailed[MAX_PLAYERS];
@@ -31,17 +66,25 @@ new bool:g_RegistrationAwaitingConfirmation[MAX_PLAYERS];
 new g_DatabaseOperation[MAX_PLAYERS];
 new g_DatabaseQuery[MAX_PLAYERS][MAX_AUTH_QUERY_LENGTH];
 new g_BcryptOperation[MAX_PLAYERS];
+new g_BcryptOperationToken[MAX_PLAYERS];
+new g_BcryptTimeoutTimer[MAX_PLAYERS];
 new g_LoginAttempts[MAX_PLAYERS];
 new g_SessionToken[MAX_PLAYERS];
 new g_AccountName[MAX_PLAYERS][MAX_PLAYER_NAME];
 new g_StoredHash[MAX_PLAYERS][ACCOUNT_HASH_LENGTH];
 
 forward OnAccountCheck(playerid, sessionToken);
+forward OnCharacterList(playerid, sessionToken, operationToken);
+forward OnCharacterVerify(playerid, sessionToken, operationToken, characterID);
+forward OnCharacterCreated(playerid, sessionToken, operationToken);
+forward OnCharacterReadback(playerid, sessionToken, operationToken, characterID);
+forward OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterID);
+forward OnCharacterStateLoadTimeout(playerid, sessionToken, operationToken, characterID);
 forward OnAccountRegistered(playerid, sessionToken);
 forward OnPasswordHashed(playerid, hashid, targetid, sessionToken);
 forward OnPasswordVerified(playerid, bool:success, targetid, sessionToken);
 forward OnQueryError(errorid, const error[], const callback[], const query[], MySQL:handle);
-forward OnBcryptTimeout(playerid, sessionToken, operation);
+forward OnBcryptTimeout(playerid, sessionToken, operation, operationToken);
 
 stock bool:IsCurrentSession(playerid, sessionToken)
 {
@@ -70,6 +113,11 @@ stock FailDatabaseSession(playerid)
 {
     if (!IsPlayerConnected(playerid)) return 0;
 
+    if (g_CharacterStateLoadTimer[playerid] > 0)
+    {
+        KillTimer(g_CharacterStateLoadTimer[playerid]);
+        g_CharacterStateLoadTimer[playerid] = 0;
+    }
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
     ClearDatabaseQuery(playerid);
@@ -82,9 +130,21 @@ stock FailDatabaseSession(playerid)
     return 1;
 }
 
+stock CancelBcryptTimeout(playerid)
+{
+    if (g_BcryptTimeoutTimer[playerid] > 0)
+    {
+        KillTimer(g_BcryptTimeoutTimer[playerid]);
+        g_BcryptTimeoutTimer[playerid] = 0;
+    }
+    g_BcryptOperationToken[playerid]++;
+    return 1;
+}
+
 stock FailBcryptSession(playerid)
 {
     if (!IsPlayerConnected(playerid)) return 0;
+    CancelBcryptTimeout(playerid);
     g_AuthPending[playerid] = false;
     g_BcryptOperation[playerid] = 0;
     SendClientMessage(playerid, 0xE74C3CFF, "Layanan keamanan akun mengalami gangguan.");
@@ -94,8 +154,12 @@ stock FailBcryptSession(playerid)
 
 stock StartBcryptOperation(playerid, operation)
 {
+    CancelBcryptTimeout(playerid);
     g_BcryptOperation[playerid] = operation;
-    if (!SetTimerEx("OnBcryptTimeout", 30000, false, "iii", playerid, g_SessionToken[playerid], operation))
+    g_BcryptTimeoutTimer[playerid] = SetTimerEx("OnBcryptTimeout",
+        BCRYPT_OPERATION_TIMEOUT_MS, false, "iiii", playerid,
+        g_SessionToken[playerid], operation, g_BcryptOperationToken[playerid]);
+    if (g_BcryptTimeoutTimer[playerid] == 0)
     {
         FailBcryptSession(playerid);
         return 0;
@@ -106,6 +170,7 @@ stock StartBcryptOperation(playerid, operation)
 stock FinishBcryptOperation(playerid, operation)
 {
     if (g_BcryptOperation[playerid] != operation) return 0;
+    CancelBcryptTimeout(playerid);
     g_BcryptOperation[playerid] = 0;
     g_AuthPending[playerid] = false;
     return 1;
@@ -154,10 +219,13 @@ public OnGameModeExit()
     return 1;
 }
 
-public OnBcryptTimeout(playerid, sessionToken, operation)
+public OnBcryptTimeout(playerid, sessionToken, operation, operationToken)
 {
     if (!IsCurrentSession(playerid, sessionToken)) return 1;
-    if (!g_AuthPending[playerid] || g_BcryptOperation[playerid] != operation) return 1;
+    if (g_BcryptOperationToken[playerid] != operationToken ||
+        !g_AuthPending[playerid] || g_BcryptOperation[playerid] != operation) return 1;
+    g_BcryptTimeoutTimer[playerid] = 0;
+    g_BcryptOperationToken[playerid]++;
     g_AuthPending[playerid] = false;
     g_BcryptOperation[playerid] = 0;
     SendClientMessage(playerid, 0xE74C3CFF, "Proses keamanan akun melewati batas waktu.");
@@ -167,8 +235,36 @@ public OnBcryptTimeout(playerid, sessionToken, operation)
 
 public OnPlayerConnect(playerid)
 {
+    if (g_CharacterStateLoadTimer[playerid] > 0) KillTimer(g_CharacterStateLoadTimer[playerid]);
+    g_CharacterStateLoadTimer[playerid] = 0;
+    if (g_BcryptTimeoutTimer[playerid] > 0) KillTimer(g_BcryptTimeoutTimer[playerid]);
+    g_BcryptTimeoutTimer[playerid] = 0;
+    g_BcryptOperationToken[playerid]++;
     g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
+    g_AccountID[playerid] = 0;
+    g_CharacterID[playerid] = 0;
+    g_CharacterSelected[playerid] = false;
+    g_CharacterSpawnReady[playerid] = false;
+    g_CharacterStateLoaded[playerid] = false;
+    g_CharacterPosX[playerid] = 0.0;
+    g_CharacterPosY[playerid] = 0.0;
+    g_CharacterPosZ[playerid] = 0.0;
+    g_CharacterAngle[playerid] = 0.0;
+    g_CharacterInterior[playerid] = 0;
+    g_CharacterVirtualWorld[playerid] = 0;
+    g_CharacterSkin[playerid] = 0;
+    g_CharacterHealth[playerid] = 0.0;
+    g_CharacterArmor[playerid] = 0.0;
+    g_ActiveCharacterName[playerid][0] = EOS;
+    g_CharacterPending[playerid] = false;
+    g_CharacterDialogOpen[playerid] = false;
+    g_CharacterCreateDialogOpen[playerid] = false;
+    g_CharacterOperationToken[playerid]++;
+    g_CharacterListCount[playerid] = 0;
+    g_CharacterListRowCount[playerid] = 0;
+    g_CharacterPage[playerid] = 0;
+    g_CharacterHasNextPage[playerid] = false;
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = true;
     g_DatabaseFailed[playerid] = false;
@@ -191,7 +287,7 @@ public OnPlayerConnect(playerid)
     new query[MAX_AUTH_QUERY_LENGTH];
     GetPlayerName(playerid, g_AccountName[playerid], MAX_PLAYER_NAME);
     mysql_format(g_SQL, query, sizeof query,
-        "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
+        "SELECT id, password_hash FROM accounts WHERE username = '%e' LIMIT 1",
         g_AccountName[playerid]);
     if (!StoreDatabaseQuery(playerid, query, sizeof query))
     {
@@ -209,8 +305,36 @@ public OnPlayerConnect(playerid)
 
 public OnPlayerDisconnect(playerid, reason)
 {
+    if (g_CharacterStateLoadTimer[playerid] > 0) KillTimer(g_CharacterStateLoadTimer[playerid]);
+    g_CharacterStateLoadTimer[playerid] = 0;
+    if (g_BcryptTimeoutTimer[playerid] > 0) KillTimer(g_BcryptTimeoutTimer[playerid]);
+    g_BcryptTimeoutTimer[playerid] = 0;
+    g_BcryptOperationToken[playerid]++;
     g_SessionToken[playerid]++;
     g_LoggedIn[playerid] = false;
+    g_AccountID[playerid] = 0;
+    g_CharacterID[playerid] = 0;
+    g_CharacterSelected[playerid] = false;
+    g_CharacterSpawnReady[playerid] = false;
+    g_CharacterStateLoaded[playerid] = false;
+    g_CharacterPosX[playerid] = 0.0;
+    g_CharacterPosY[playerid] = 0.0;
+    g_CharacterPosZ[playerid] = 0.0;
+    g_CharacterAngle[playerid] = 0.0;
+    g_CharacterInterior[playerid] = 0;
+    g_CharacterVirtualWorld[playerid] = 0;
+    g_CharacterSkin[playerid] = 0;
+    g_CharacterHealth[playerid] = 0.0;
+    g_CharacterArmor[playerid] = 0.0;
+    g_ActiveCharacterName[playerid][0] = EOS;
+    g_CharacterPending[playerid] = false;
+    g_CharacterDialogOpen[playerid] = false;
+    g_CharacterCreateDialogOpen[playerid] = false;
+    g_CharacterOperationToken[playerid]++;
+    g_CharacterListCount[playerid] = 0;
+    g_CharacterListRowCount[playerid] = 0;
+    g_CharacterPage[playerid] = 0;
+    g_CharacterHasNextPage[playerid] = false;
     g_AuthPending[playerid] = false;
     g_DatabasePending[playerid] = false;
     g_DatabaseFailed[playerid] = false;
@@ -232,8 +356,9 @@ public OnAccountCheck(playerid, sessionToken)
 
     if (cache_num_rows() > 0)
     {
+        cache_get_value_name_int(0, "id", g_AccountID[playerid]);
         cache_get_value_name(0, "password_hash", g_StoredHash[playerid], ACCOUNT_HASH_LENGTH);
-        if (g_StoredHash[playerid][0] == EOS)
+        if (g_AccountID[playerid] <= 0 || g_StoredHash[playerid][0] == EOS)
         {
             SendClientMessage(playerid, 0xE74C3CFF, "Data akun tidak valid. Hubungi administrator.");
             Kick(playerid);
@@ -274,13 +399,23 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
     // Ignore failures from unrelated database features; only auth callbacks
     // may invalidate pending authentication sessions.
     if (strcmp(callback, "OnAccountCheck", true) != 0 &&
-        strcmp(callback, "OnAccountRegistered", true) != 0)
+        strcmp(callback, "OnAccountRegistered", true) != 0 &&
+        strcmp(callback, "OnCharacterList", true) != 0 &&
+        strcmp(callback, "OnCharacterVerify", true) != 0 &&
+        strcmp(callback, "OnCharacterCreated", true) != 0 &&
+        strcmp(callback, "OnCharacterReadback", true) != 0 &&
+        strcmp(callback, "OnCharacterStateLoaded", true) != 0)
     {
         return 1;
     }
 
-    new failedOperation = (strcmp(callback, "OnAccountCheck", true) == 0)
-        ? DB_OPERATION_ACCOUNT_CHECK : DB_OPERATION_ACCOUNT_REGISTER;
+    new failedOperation = DB_OPERATION_ACCOUNT_REGISTER;
+    if (strcmp(callback, "OnAccountCheck", true) == 0) failedOperation = DB_OPERATION_ACCOUNT_CHECK;
+    else if (strcmp(callback, "OnCharacterList", true) == 0) failedOperation = DB_OPERATION_CHARACTER_LIST;
+    else if (strcmp(callback, "OnCharacterVerify", true) == 0) failedOperation = DB_OPERATION_CHARACTER_VERIFY;
+    else if (strcmp(callback, "OnCharacterCreated", true) == 0) failedOperation = DB_OPERATION_CHARACTER_CREATE;
+    else if (strcmp(callback, "OnCharacterReadback", true) == 0) failedOperation = DB_OPERATION_CHARACTER_READBACK;
+    else if (strcmp(callback, "OnCharacterStateLoaded", true) == 0) failedOperation = DB_OPERATION_CHARACTER_STATE_LOAD;
 
     printf("[IndonesiaRoleplay] Authentication query failed (error %d).", errorid);
 
@@ -291,9 +426,27 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
             g_DatabaseQuery[playerid][0] != EOS &&
             strcmp(g_DatabaseQuery[playerid], query, false) == 0)
         {
+            if (g_CharacterStateLoadTimer[playerid] > 0)
+            {
+                KillTimer(g_CharacterStateLoadTimer[playerid]);
+                g_CharacterStateLoadTimer[playerid] = 0;
+            }
             g_DatabasePending[playerid] = false;
             g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
             ClearDatabaseQuery(playerid);
+            if (failedOperation == DB_OPERATION_CHARACTER_CREATE && (errorid == 1062 || errorid == 1644))
+            {
+                g_CharacterPending[playerid] = false;
+                g_CharacterCreateDialogOpen[playerid] = false;
+                if (errorid == 1062)
+                    SendClientMessage(playerid, 0xE7B84BFF, "Nama karakter sudah digunakan. Pilih nama lain.");
+                else
+                    SendClientMessage(playerid, 0xE7B84BFF, "Batas dua karakter per akun sudah tercapai.");
+                StartCharacterList(playerid);
+                continue;
+            }
+            g_CharacterPending[playerid] = false;
+            g_CharacterCreateDialogOpen[playerid] = false;
             g_DatabaseFailed[playerid] = true;
             g_RegistrationAwaitingConfirmation[playerid] = false;
             g_AuthPending[playerid] = false;
@@ -305,9 +458,515 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
     return 1;
 }
 
+
+stock StartCharacterList(playerid)
+{
+    if (!IsPlayerConnected(playerid) || !g_LoggedIn[playerid] ||
+        g_AccountID[playerid] <= 0 || g_CharacterPending[playerid]) return 0;
+
+    new query[MAX_AUTH_QUERY_LENGTH];
+    new operationToken = ++g_CharacterOperationToken[playerid];
+    mysql_format(g_SQL, query, sizeof query,
+        "SELECT id, character_name FROM characters WHERE account_id = %d ORDER BY id ASC LIMIT 21 OFFSET %d",
+        g_AccountID[playerid], g_CharacterPage[playerid] * 20);
+
+    g_CharacterPending[playerid] = true;
+    g_DatabasePending[playerid] = true;
+    g_CharacterListCount[playerid] = 0;
+    g_DatabaseOperation[playerid] = DB_OPERATION_CHARACTER_LIST;
+    if (!StoreDatabaseQuery(playerid, query, sizeof query))
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    if (!mysql_tquery(g_SQL, query, "OnCharacterList", "iii",
+        playerid, g_SessionToken[playerid], operationToken))
+    {
+        g_CharacterPending[playerid] = false;
+        g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+        ClearDatabaseQuery(playerid);
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    return 1;
+}
+
+public OnCharacterList(playerid, sessionToken, operationToken)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || g_AccountID[playerid] <= 0 ||
+        !g_CharacterPending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_LIST) return 1;
+
+    g_CharacterPending[playerid] = false;
+    g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
+
+    new rows = cache_num_rows();
+    new dialogText[1024], line[96];
+    g_CharacterListCount[playerid] = 0;
+    g_CharacterListRowCount[playerid] = 0;
+    g_CharacterHasNextPage[playerid] = (rows > 20);
+    if (g_CharacterPage[playerid] > 0)
+    {
+        format(line, sizeof line, "<< Halaman sebelumnya\n");
+        strcat(dialogText, line, sizeof dialogText);
+        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -1;
+    }
+    for (new row = 0; row < rows && row < 20; row++)
+    {
+        new characterID, characterName[25];
+        cache_get_value_name_int(row, "id", characterID);
+        cache_get_value_name(row, "character_name", characterName, sizeof characterName);
+        if (characterID <= 0 || characterName[0] == EOS) continue;
+
+        format(line, sizeof line, "%s\n", characterName);
+        // Check dialog capacity before adding either text or its row-to-ID mapping.
+        if (strlen(dialogText) + strlen(line) >= sizeof dialogText - 1) break;
+
+        // Keep display rows mapped to database IDs; never treat listitem as an ID.
+        new slot = g_CharacterListCount[playerid];
+        strcat(dialogText, line, sizeof dialogText);
+        format(g_CharacterListNames[playerid][slot], 25, "%s", characterName);
+        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = characterID;
+        g_CharacterListCount[playerid]++;
+    }
+
+    if (g_CharacterListCount[playerid] == 0 && g_CharacterPage[playerid] > 0)
+    {
+        g_CharacterPage[playerid]--;
+        SendClientMessage(playerid, 0xE7B84BFF,
+            "Halaman berubah karena data karakter diperbarui. Daftar dimuat ulang.");
+        StartCharacterList(playerid);
+        return 1;
+    }
+
+    if (g_CharacterHasNextPage[playerid])
+    {
+        format(line, sizeof line, ">> Halaman berikutnya\n");
+        strcat(dialogText, line, sizeof dialogText);
+        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -2;
+    }
+
+    format(line, sizeof line, "+ Buat karakter baru\n");
+    if (strlen(dialogText) + strlen(line) < sizeof dialogText - 1 &&
+        g_CharacterListRowCount[playerid] < 23)
+    {
+        strcat(dialogText, line, sizeof dialogText);
+        g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -3;
+    }
+
+    if (!ShowPlayerDialog(playerid, DIALOG_CHARACTER_LIST, DIALOG_STYLE_LIST,
+        "IndonesiaRoleplay - Pilih Karakter", dialogText, "Pilih", "Keluar")) return 1;
+    g_CharacterDialogOpen[playerid] = true;
+    return 1;
+}
+
+
+stock ShowCharacterCreateDialog(playerid)
+{
+    g_CharacterCreateDialogOpen[playerid] = true;
+    if (!ShowPlayerDialog(playerid, DIALOG_CHARACTER_CREATE, DIALOG_STYLE_INPUT,
+        "IndonesiaRoleplay - Buat Karakter",
+        "Masukkan nama karakter (3-24 karakter). Gunakan huruf, angka, dan underscore.",
+        "Buat", "Kembali"))
+    {
+        g_CharacterCreateDialogOpen[playerid] = false;
+        SendClientMessage(playerid, 0xE74C3CFF, "Dialog pembuatan karakter tidak dapat ditampilkan.");
+        StartCharacterList(playerid);
+    }
+    return 1;
+}
+
+stock bool:IsValidCharacterName(const name[])
+{
+    new length = strlen(name);
+    if (length < 3 || length > 24) return false;
+
+    new bool:previousUnderscore = false;
+    for (new i = 0; i < length; i++)
+    {
+        new character = name[i];
+        if ((character >= 'A' && character <= 'Z') ||
+            (character >= 'a' && character <= 'z') ||
+            (character >= '0' && character <= '9'))
+        {
+            previousUnderscore = false;
+            continue;
+        }
+        if (character == '_' && i > 0 && i < length - 1 && !previousUnderscore)
+        {
+            previousUnderscore = true;
+            continue;
+        }
+        return false;
+    }
+    return true;
+}
+
+stock StartCharacterCreate(playerid, const characterName[])
+{
+    if (!IsPlayerConnected(playerid) || !g_LoggedIn[playerid] ||
+        g_AccountID[playerid] <= 0 || g_CharacterPending[playerid] ||
+        g_CharacterSelected[playerid] || !IsValidCharacterName(characterName)) return 0;
+
+    new query[MAX_AUTH_QUERY_LENGTH];
+    new operationToken = ++g_CharacterOperationToken[playerid];
+    mysql_format(g_SQL, query, sizeof query,
+        "INSERT INTO characters (account_id, character_name) VALUES (%d, '%e')",
+        g_AccountID[playerid], characterName);
+
+    g_CharacterPending[playerid] = true;
+    g_DatabasePending[playerid] = true;
+    g_DatabaseOperation[playerid] = DB_OPERATION_CHARACTER_CREATE;
+    g_CharacterCreateDialogOpen[playerid] = false;
+    if (!StoreDatabaseQuery(playerid, query, sizeof query))
+    {
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    if (!mysql_tquery(g_SQL, query, "OnCharacterCreated", "iii",
+        playerid, g_SessionToken[playerid], operationToken))
+    {
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    return 1;
+}
+
+public OnCharacterCreated(playerid, sessionToken, operationToken)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || g_AccountID[playerid] <= 0 ||
+        !g_CharacterPending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_CREATE) return 1;
+
+    new characterID = cache_insert_id();
+    if (characterID <= 0)
+    {
+        FailDatabaseSession(playerid);
+        return 1;
+    }
+
+    new query[MAX_AUTH_QUERY_LENGTH];
+    mysql_format(g_SQL, query, sizeof query,
+        "SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1",
+        characterID, g_AccountID[playerid]);
+    g_DatabaseOperation[playerid] = DB_OPERATION_CHARACTER_READBACK;
+    if (!StoreDatabaseQuery(playerid, query, sizeof query))
+    {
+        FailDatabaseSession(playerid);
+        return 1;
+    }
+    if (!mysql_tquery(g_SQL, query, "OnCharacterReadback", "iiii",
+        playerid, sessionToken, operationToken, characterID))
+    {
+        FailDatabaseSession(playerid);
+        return 1;
+    }
+    return 1;
+}
+
+public OnCharacterReadback(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || g_AccountID[playerid] <= 0 ||
+        !g_CharacterPending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_READBACK) return 1;
+
+    g_CharacterPending[playerid] = false;
+    g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
+
+    if (cache_num_rows() != 1)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF,
+            "Karakter tersimpan tetapi verifikasi kepemilikan gagal. Hubungi administrator.");
+        Kick(playerid);
+        return 1;
+    }
+
+    new verifiedID, characterName[25];
+    cache_get_value_name_int(0, "id", verifiedID);
+    cache_get_value_name(0, "character_name", characterName, sizeof characterName);
+    if (verifiedID != characterID || characterName[0] == EOS)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Verifikasi karakter gagal. Hubungi administrator.");
+        Kick(playerid);
+        return 1;
+    }
+
+    g_CharacterID[playerid] = verifiedID;
+    g_CharacterSelected[playerid] = true;
+    g_CharacterSpawnReady[playerid] = false;
+    g_CharacterStateLoaded[playerid] = false;
+    format(g_ActiveCharacterName[playerid], 25, "%s", characterName);
+    TogglePlayerSpectating(playerid, true);
+    SendClientMessage(playerid, 0x2ECC71FF,
+        "Karakter berhasil dibuat dan diverifikasi. Memeriksa state tersimpan; spawn tetap terkunci.");
+    StartCharacterStateLoad(playerid, verifiedID);
+    return 1;
+}
+
+stock bool:IsCharacterStateColumnNull(row, const columnName[])
+{
+    new bool:isNull;
+    cache_is_value_name_null(row, columnName, isNull);
+    return isNull;
+}
+
+stock StartCharacterStateLoad(playerid, characterID)
+{
+    if (!IsPlayerConnected(playerid) || !g_LoggedIn[playerid] ||
+        !g_CharacterSelected[playerid] || g_CharacterID[playerid] != characterID ||
+        g_AccountID[playerid] <= 0 || characterID <= 0 || g_CharacterPending[playerid]) return 0;
+
+    new query[MAX_AUTH_QUERY_LENGTH];
+    new operationToken = ++g_CharacterOperationToken[playerid];
+    mysql_format(g_SQL, query, sizeof query,
+        "/* irp_state_load p=%d s=%d o=%d */ SELECT p.pos_x, p.pos_y, p.pos_z, p.angle, p.interior_id, p.virtual_world, s.skin_id, s.health, s.armor FROM characters c INNER JOIN character_positions p ON p.character_id = c.id INNER JOIN character_stats s ON s.character_id = c.id WHERE c.id = %d AND c.account_id = %d LIMIT 1",
+        playerid, g_SessionToken[playerid], operationToken, characterID, g_AccountID[playerid]);
+
+    g_CharacterPending[playerid] = true;
+    g_DatabasePending[playerid] = true;
+    g_DatabaseOperation[playerid] = DB_OPERATION_CHARACTER_STATE_LOAD;
+    g_CharacterStateLoaded[playerid] = false;
+    if (!StoreDatabaseQuery(playerid, query, sizeof query))
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    g_CharacterStateLoadTimer[playerid] = SetTimerEx("OnCharacterStateLoadTimeout", CHARACTER_STATE_LOAD_TIMEOUT_MS, false, "iiii",
+        playerid, g_SessionToken[playerid], operationToken, characterID);
+    if (!g_CharacterStateLoadTimer[playerid])
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    if (!mysql_tquery(g_SQL, query, "OnCharacterStateLoaded", "iiii",
+        playerid, g_SessionToken[playerid], operationToken, characterID))
+    {
+        g_CharacterPending[playerid] = false;
+        g_DatabasePending[playerid] = false;
+        g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+        ClearDatabaseQuery(playerid);
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    return 1;
+}
+
+public OnCharacterStateLoadTimeout(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] ||
+        g_CharacterID[playerid] != characterID || !g_CharacterPending[playerid] ||
+        !g_DatabasePending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_LOAD) return 1;
+
+    // The one-shot timer has fired. Invalidate the exact pending load before
+    // failing closed so a late callback cannot affect this or a reused slot.
+    g_CharacterStateLoadTimer[playerid] = 0;
+    g_CharacterPending[playerid] = false;
+    g_CharacterOperationToken[playerid]++;
+    FailDatabaseSession(playerid);
+    return 1;
+}
+
+public OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] ||
+        g_CharacterID[playerid] != characterID || g_AccountID[playerid] <= 0 ||
+        !g_CharacterPending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_LOAD) return 1;
+
+    if (g_CharacterStateLoadTimer[playerid] > 0)
+    {
+        KillTimer(g_CharacterStateLoadTimer[playerid]);
+        g_CharacterStateLoadTimer[playerid] = 0;
+    }
+    g_CharacterPending[playerid] = false;
+    g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
+    g_CharacterStateLoaded[playerid] = false;
+    g_CharacterSpawnReady[playerid] = false;
+
+    if (cache_num_rows() != 1)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF,
+            "State karakter tidak ditemukan atau tidak konsisten. Spawn tetap terkunci; hubungi administrator.");
+        return 1;
+    }
+
+    if (IsCharacterStateColumnNull(0, "pos_x") ||
+        IsCharacterStateColumnNull(0, "pos_y") ||
+        IsCharacterStateColumnNull(0, "pos_z") ||
+        IsCharacterStateColumnNull(0, "angle") ||
+        IsCharacterStateColumnNull(0, "interior_id") ||
+        IsCharacterStateColumnNull(0, "virtual_world") ||
+        IsCharacterStateColumnNull(0, "skin_id") ||
+        IsCharacterStateColumnNull(0, "health") ||
+        IsCharacterStateColumnNull(0, "armor"))
+    {
+        SendClientMessage(playerid, 0xE7B84BFF,
+            "State karakter belum lengkap. Tidak ada nilai awal otomatis; spawn tetap terkunci.");
+        return 1;
+    }
+
+    new interiorID, virtualWorld, skinID;
+    new Float:posX, Float:posY, Float:posZ, Float:angle, Float:health, Float:armor;
+    cache_get_value_name_float(0, "pos_x", posX);
+    cache_get_value_name_float(0, "pos_y", posY);
+    cache_get_value_name_float(0, "pos_z", posZ);
+    cache_get_value_name_float(0, "angle", angle);
+    cache_get_value_name_int(0, "interior_id", interiorID);
+    cache_get_value_name_int(0, "virtual_world", virtualWorld);
+    cache_get_value_name_int(0, "skin_id", skinID);
+    cache_get_value_name_float(0, "health", health);
+    cache_get_value_name_float(0, "armor", armor);
+
+    if (posX < -3000.0 || posX > 3000.0 ||
+        posY < -3000.0 || posY > 3000.0 ||
+        posZ < -1000.0 || posZ > 3000.0 ||
+        angle < 0.0 || angle >= 360.0 ||
+        interiorID < 0 || interiorID > 255 ||
+        virtualWorld < 0 ||
+        skinID < 0 || skinID > 311 || skinID == 74 ||
+        health <= 0.0 || health > 255.0 ||
+        armor < 0.0 || armor > 255.0)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF,
+            "State karakter berisi nilai di luar batas validasi. Spawn tetap terkunci; hubungi administrator.");
+        return 1;
+    }
+
+    g_CharacterPosX[playerid] = posX;
+    g_CharacterPosY[playerid] = posY;
+    g_CharacterPosZ[playerid] = posZ;
+    g_CharacterAngle[playerid] = angle;
+    g_CharacterInterior[playerid] = interiorID;
+    g_CharacterVirtualWorld[playerid] = virtualWorld;
+    g_CharacterSkin[playerid] = skinID;
+    g_CharacterHealth[playerid] = health;
+    g_CharacterArmor[playerid] = armor;
+    g_CharacterStateLoaded[playerid] = true;
+
+    SendClientMessage(playerid, 0x2ECC71FF,
+        "State karakter berhasil dimuat dan divalidasi. Spawn tetap terkunci sampai kebijakan spawn disetujui dan diuji.");
+    return 1;
+}
+
+stock StartCharacterVerify(playerid, characterID)
+{
+    if (!IsPlayerConnected(playerid) || !g_LoggedIn[playerid] ||
+        g_AccountID[playerid] <= 0 || characterID <= 0 ||
+        g_CharacterPending[playerid]) return 0;
+
+    new query[MAX_AUTH_QUERY_LENGTH];
+    new operationToken = ++g_CharacterOperationToken[playerid];
+    mysql_format(g_SQL, query, sizeof query,
+        "SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1",
+        characterID, g_AccountID[playerid]);
+
+    g_CharacterPending[playerid] = true;
+    g_DatabasePending[playerid] = true;
+    g_DatabaseOperation[playerid] = DB_OPERATION_CHARACTER_VERIFY;
+    if (!StoreDatabaseQuery(playerid, query, sizeof query))
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    if (!mysql_tquery(g_SQL, query, "OnCharacterVerify", "iiii",
+        playerid, g_SessionToken[playerid], operationToken, characterID))
+    {
+        g_CharacterPending[playerid] = false;
+        g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+        ClearDatabaseQuery(playerid);
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    return 1;
+}
+
+public OnCharacterVerify(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || !g_CharacterPending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_VERIFY) return 1;
+
+    g_CharacterPending[playerid] = false;
+    g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
+
+    if (cache_num_rows() != 1)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF,
+            "Karakter tidak ditemukan atau bukan milik akun ini. Daftar dimuat ulang.");
+        StartCharacterList(playerid);
+        return 1;
+    }
+
+    new verifiedID, characterName[25];
+    cache_get_value_name_int(0, "id", verifiedID);
+    cache_get_value_name(0, "character_name", characterName, sizeof characterName);
+    if (verifiedID != characterID || characterName[0] == EOS)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Data karakter tidak valid.");
+        StartCharacterList(playerid);
+        return 1;
+    }
+
+    g_CharacterID[playerid] = verifiedID;
+    g_CharacterSelected[playerid] = true;
+    g_CharacterSpawnReady[playerid] = false;
+    g_CharacterStateLoaded[playerid] = false;
+    format(g_ActiveCharacterName[playerid], 25, "%s", characterName);
+    TogglePlayerSpectating(playerid, true);
+    SendClientMessage(playerid, 0x2ECC71FF,
+        "Karakter terverifikasi. Memuat state tersimpan; spawn tetap terkunci hingga kebijakan spawn diuji.");
+    StartCharacterStateLoad(playerid, verifiedID);
+    return 1;
+}
+
+public OnPlayerRequestSpawn(playerid)
+{
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid])
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Spawn belum tersedia karena lokasi spawn belum dikonfigurasi.");
+        return 0;
+    }
+    return 1;
+}
+
+public OnPlayerText(playerid, text[])
+{
+    #pragma unused text
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid])
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Chat hanya tersedia setelah karakter aktif.");
+        return 0;
+    }
+    return 1;
+}
+
 public OnPlayerSpawn(playerid)
 {
-    if (!g_LoggedIn[playerid])
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid])
     {
         TogglePlayerSpectating(playerid, true);
         return 0;
@@ -322,6 +981,11 @@ public OnPlayerCommandText(playerid, cmdtext[])
         SendClientMessage(playerid, 0xE74C3CFF, "Anda harus login terlebih dahulu.");
         return 1;
     }
+    if (!g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid])
+    {
+        SendClientMessage(playerid, 0xE74C3CFF, "Anda harus memilih karakter terlebih dahulu.");
+        return 1;
+    }
     if (!strcmp(cmdtext, "/stats", true))
     {
         SendClientMessage(playerid, 0x55D6BEFF, "Sistem karakter sedang dikembangkan.");
@@ -332,6 +996,55 @@ public OnPlayerCommandText(playerid, cmdtext[])
 
 public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
 {
+    if (dialogid == DIALOG_CHARACTER_CREATE)
+    {
+        if (!g_CharacterCreateDialogOpen[playerid]) return 1;
+        g_CharacterCreateDialogOpen[playerid] = false;
+        if (!response)
+        {
+            StartCharacterList(playerid);
+            return 1;
+        }
+        if (!g_LoggedIn[playerid] || g_CharacterPending[playerid] || g_CharacterSelected[playerid]) return 1;
+        if (!IsValidCharacterName(inputtext))
+        {
+            SendClientMessage(playerid, 0xE7B84BFF,
+                "Nama harus 3-24 karakter: hanya huruf, angka, dan underscore; underscore tidak boleh berurutan atau di ujung.");
+            ShowCharacterCreateDialog(playerid);
+            return 1;
+        }
+        StartCharacterCreate(playerid, inputtext);
+        return 1;
+    }
+    if (dialogid == DIALOG_CHARACTER_LIST)
+    {
+        // Consume the displayed list exactly once; ignore duplicate/stale responses.
+        if (!g_CharacterDialogOpen[playerid]) return 1;
+        g_CharacterDialogOpen[playerid] = false;
+        if (!response) { Kick(playerid); return 1; }
+        if (!g_LoggedIn[playerid] || g_CharacterPending[playerid] ||
+            listitem < 0 || listitem >= g_CharacterListRowCount[playerid]) return 1;
+        new selectedEntry = g_CharacterListIDs[playerid][listitem];
+        if (selectedEntry == -1)
+        {
+            if (g_CharacterPage[playerid] > 0) g_CharacterPage[playerid]--;
+            StartCharacterList(playerid);
+        }
+        else if (selectedEntry == -2)
+        {
+            if (g_CharacterHasNextPage[playerid]) g_CharacterPage[playerid]++;
+            StartCharacterList(playerid);
+        }
+        else if (selectedEntry == -3)
+        {
+            ShowCharacterCreateDialog(playerid);
+        }
+        else if (selectedEntry > 0)
+        {
+            StartCharacterVerify(playerid, selectedEntry);
+        }
+        return 1;
+    }
     if (dialogid != DIALOG_REGISTER && dialogid != DIALOG_LOGIN) return 0;
     if (!response)
     {
@@ -415,7 +1128,7 @@ public OnAccountRegistered(playerid, sessionToken)
         g_RegistrationAwaitingConfirmation[playerid] = true;
         new query[MAX_AUTH_QUERY_LENGTH];
         mysql_format(g_SQL, query, sizeof query,
-            "SELECT password_hash FROM accounts WHERE username = '%e' LIMIT 1",
+            "SELECT id, password_hash FROM accounts WHERE username = '%e' LIMIT 1",
             g_AccountName[playerid]);
         g_DatabasePending[playerid] = true;
         g_DatabaseOperation[playerid] = DB_OPERATION_ACCOUNT_CHECK;
@@ -450,10 +1163,12 @@ public OnPasswordVerified(playerid, bool:success, targetid, sessionToken)
     {
         g_LoggedIn[targetid] = true;
         g_LoginAttempts[targetid] = 0;
-        TogglePlayerSpectating(targetid, false);
-        SpawnPlayer(targetid);
+        g_CharacterID[targetid] = 0;
+        g_CharacterSelected[targetid] = false;
+        TogglePlayerSpectating(targetid, true);
         SendClientMessage(targetid, 0x2ECC71FF,
-            "Login berhasil. Selamat datang di IndonesiaRoleplay.");
+            "Login berhasil. Memuat daftar karakter...");
+        StartCharacterList(targetid);
     }
     else
     {

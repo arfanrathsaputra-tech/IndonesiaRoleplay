@@ -1,14 +1,14 @@
 # IndonesiaRoleplay core architecture and implementation roadmap
 
-Status: design proposal; no gameplay module or schema migration is implemented by this document.
-Baseline: staging commit 9e55388d27761379e58828f577ca8ae29a40189f.
-Scope: define safe module boundaries and acceptance gates before expanding the current authentication scaffold.
+Status: roadmap and acceptance contract. Character schema, account-owned list/create/verify flow, empty persistent-state tables, and fail-closed asynchronous state loading are implemented on draft PR #51; runtime saving and gameplay activation are not implemented.
+Baseline: PR #51 working branch `feature/character-creation-runtime`, based on `feature/character-foundation-schema`.
+Scope: record verified implementation, safe module boundaries, and acceptance gates before expanding the current development gamemode.
 
 ## 1. Current verified baseline
 
-The current gamemode is a small Pawn authentication/development scaffold. It supports account lookup, BCrypt registration/login, a login-attempt limit, spectating before authentication, and a placeholder /stats command. It does not yet implement character selection, persistent character state, spawn selection, jobs, economy, vehicles, properties, factions, administration, or roleplay chat.
+The current Pawn gamemode supports account lookup, BCrypt registration/login, a login-attempt limit, spectating before authentication, and an account-owned character list/create/select-verification flow. Character creation is limited to two per account with database-enforced global name uniqueness. Migration 003 adds per-character position/stat rows and constraints. The Pawn runtime now asynchronously reads all nine state fields using both character and account ownership predicates, checks NULLs and value bounds, and keeps the snapshot server-side; it does not yet save these values or activate gameplay. Spawn, chat, commands, and gameplay remain gated; `/stats` is a placeholder. Jobs, economy, vehicles, properties, factions, administration, and roleplay chat are not implemented.
 
-The CI workflow compiles Pawn against pinned open.mp, BlueG MySQL R41-4, and samp-bcrypt 0.4.2 includes, verifies the AMX, and uploads a review artifact. This is not runtime evidence. Authentication runtime cases AUTH-01 through AUTH-17 are planned, not executed.
+CI run #217 on PR #51 head `985a1ee0734f5f7494b3fbdbecbdd69bebd39d8f` passed Pawn compilation/AMX verification, headless protocol checks, disposable MariaDB migrations, isolated Linux x86 open.mp/plugin startup, and a MySQL R41-4 async-query smoke test. The new state-loader changes are awaiting their own CI result. This does not establish gameplay-client behavior or production-host compatibility. Authentication runtime cases AUTH-01 through AUTH-19 remain unexecuted.
 
 ## 2. Architecture principles
 
@@ -146,13 +146,15 @@ Until decisions are made, implement infrastructure and tests only; do not invent
 
 | Gate | Current status |
 |---|---|
-| Pawn compile and AMX artifact | Verified by CI on staging |
-| Static repository checks | Verified by CI |
-| open.mp runtime startup | Not tested |
-| MySQL/BCrypt Linux plugin load and ABI | Not tested |
-| Database integration and TLS | Not tested |
-| AUTH-01..AUTH-17 in-game | Planned; not executed |
-| Character and gameplay modules | Not implemented |
+| Pawn compile and AMX artifact | Verified by CI run #217 |
+| Headless protocol and repository checks | Verified by CI run #217 |
+| Disposable MariaDB migrations/constraints | Verified by CI run #217 |
+| Isolated Linux x86 open.mp/plugin startup | Verified by CI run #217 |
+| MySQL R41-4 async query against disposable MariaDB | Verified by CI run #217 |
+| Runtime character-state load/save and recovery | Not implemented |
+| In-game spawn and gameplay-client behavior | Not tested; deliberately gated; repository contains no map/interior assets or approved spawn reference |
+| AUTH-01..AUTH-17 end-to-end | Planned; not executed |
+| Jobs, economy, vehicles, properties, factions, administration | Not implemented |
 | BR9LO production readiness | Not established; production operations not authorized |
 
 ## 10. Official technical references

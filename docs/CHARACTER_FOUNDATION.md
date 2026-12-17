@@ -1,15 +1,16 @@
 # Character foundation — implementation contract
 
-Status: schema policy approved; schema migration and disposable-database validation are in progress. Pawn runtime flow is not implemented yet.
+Status: schema policy and disposable MariaDB constraints are implemented; account-owned character list/create/verify flow is implemented on the draft runtime branch. Spawn and gameplay activation remain deliberately blocked.
 Migration: `database/migrations/002_characters.sql`
+Persistent state extension: `database/migrations/003_character_persistence.sql` (see `docs/CHARACTER_PERSISTENCE.md`). This adds empty position/stat snapshots only; runtime loading and spawn policy remain pending.
 Prerequisite: apply the fresh-install account schema in `database/indonesiaroleplay.sql` first.
 
 ## Approved character policy
 
 - Maximum **2 characters per account**.
 - Character names are **globally unique** across all accounts.
-- The global unique key uses `utf8mb4_unicode_ci`; comparisons are case-insensitive and accent-insensitive under this collation. The runtime must apply the same policy and surface duplicate-name errors safely.
-- The two-character limit is enforced in the database by a BEFORE INSERT trigger that atomically increments `accounts.character_slots_used` only while below two. The AFTER DELETE trigger releases a slot. A BEFORE UPDATE trigger makes ownership immutable. This avoids a count-then-insert race and applies regardless of which application path issues the INSERT. The Pawn runtime must still show a friendly limit message when the database rejects a third character.
+- The global unique key uses `utf8mb4_unicode_ci`; comparisons are case-insensitive and accent-insensitive under this collation. The current runtime accepts 3-24 ASCII letters, digits, and single underscores (no leading/trailing or repeated underscores); database collation remains the final uniqueness authority.
+- The two-character limit is enforced in the database by a BEFORE INSERT trigger that atomically increments `accounts.character_slots_used` only while below two. The trigger raises SQL error `1644` explicitly for the limit/account-unavailable condition. The AFTER DELETE trigger releases a slot. A BEFORE UPDATE trigger makes ownership immutable. This avoids a count-then-insert race and applies regardless of which application path issues the INSERT. The Pawn runtime maps error `1644` to a friendly slot-limit message.
 
 ## Data ownership
 
@@ -36,12 +37,12 @@ It does not create money, inventory, jobs, factions, vehicles, properties, spawn
 
 1. Authenticate the account.
 2. Query only characters owned by the authenticated account ID.
-3. Present a list and an explicit create option.
+3. Present a list and an explicit create option. Empty accounts must see the same create option.
 4. Validate the submitted name on the server, independently of client input, including global uniqueness semantics.
-5. Enforce the two-character account limit on the server for every create request; make the check safe against concurrent requests.
+5. Enforce the two-character account limit on the server for every create request; the InnoDB trigger is the final atomic enforcement boundary. Treat MySQL duplicate-key (1062) and trigger SIGNAL (1644) errors as friendly name-taken/slot-limit outcomes.
 6. Insert with the authenticated account ID; never accept an account ID from the client.
 7. Handle duplicate-key errors as a normal name-taken response without leaking SQL details.
-8. Re-query the inserted row and verify ownership before selecting it.
+8. Obtain the inserted ID from the successful insert result, then re-query by both character ID and authenticated account ID before selecting it.
 9. Store selected character ID and a new session/operation token in the player session.
 10. Gate spawn, commands, chat, and gameplay on both authenticated account and selected character.
 11. On disconnect or slot reuse, invalidate pending callbacks and clear selected character state.
@@ -56,12 +57,20 @@ All SQL calls must be asynchronous. Every callback must verify player connection
 - Two accounts can create different characters concurrently without cross-assignment.
 - Concurrent create attempts for one account cannot exceed two characters (database trigger is the final enforcement boundary).
 - Deleting a character releases exactly one slot; ownership reassignment is rejected.
-- Empty account shows a create flow and cannot enter gameplay without a selected character.
+- Empty account shows a create flow; successful creation is read back with owner scoping and cannot enter gameplay before spawn readiness.
 - Repeated create/select submissions do not duplicate rows or apply callbacks twice.
 - Disconnect and player-slot reuse cannot apply stale query results to a new session.
 - Database outage, failed insert, duplicate-name insert, and failed readback fail safely.
 - Character listing order is deterministic.
 - No gameplay state is loaded from account name, player ID, or client-supplied character ID without ownership verification.
+
+## Current runtime name rule
+
+- 3-24 ASCII characters.
+- Allowed characters: `A-Z`, `a-z`, `0-9`, and `_`.
+- Underscores cannot be first, last, or consecutive.
+- SQL uses the plugin's `%e` escaping; the database unique key is still authoritative for case-insensitive name collisions.
+- This rule is intentionally narrower than the table's `utf8mb4` storage capability; Unicode character-name support requires a separate byte-length, client-font, and collation test decision.
 
 ## Decisions still open
 

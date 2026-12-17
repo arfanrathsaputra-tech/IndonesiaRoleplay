@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - staging
+      - 'feature/**'
     paths:
       - "gamemodes/**"
       - "database/**"
@@ -15,6 +16,7 @@ on:
   push:
     branches:
       - staging
+      - 'feature/**'
     paths:
       - "gamemodes/**"
       - "database/**"
@@ -29,7 +31,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: indonesia-roleplay-staging-build
+  # Isolate cancellation to this PR/branch; feature validation must not cancel staging or sibling PR runs.
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

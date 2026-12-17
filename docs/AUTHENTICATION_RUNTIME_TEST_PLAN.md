@@ -62,6 +62,8 @@ The BlueG R41-4 source exposes `mysql_connect_file`, MySQL SSL options, and the 
 | AUTH-19 | Duplicate registration dialog response arrives while INSERT or readback is pending | Only one BCrypt hash and one account INSERT are dispatched; the player remains blocked until readback completes | Controlled repeated dialog submission and query count |
 
 Implementation note: samp-bcrypt 0.4.2 returns a boolean from the native dispatch path. Its worker logs an internal `hash`/`verify` error without sending a callback. The gamemode therefore checks native dispatch results and applies a 30-second fail-closed timeout. This timeout is a defensive bound, not proof that the plugin worker completed successfully; verify it against the exact runtime binary under load.
+The runtime now stores the timer ID per player and passes a monotonically invalidated BCrypt operation token to the timeout callback. Successful completion and fail-closed handling cancel the timer; connect/disconnect lifecycle cleanup also cancels it and invalidates the token. The timeout callback clears its own timer ID before invalidating the operation and disconnecting the session. This prevents a late timeout from a prior hash/verify operation from terminating a newer operation in the same connected session. Static validation checks these cleanup paths; AUTH-16 and AUTH-17 still require controlled plugin/client tests.
+
 
 ## Known implementation limitations to test explicitly
 

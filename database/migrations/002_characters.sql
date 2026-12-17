@@ -38,7 +38,8 @@ BEGIN
 
   IF ROW_COUNT() <> 1 THEN
     SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'character limit reached or account unavailable';
+      SET MYSQL_ERRNO = 1644,
+          MESSAGE_TEXT = 'character limit reached or account unavailable';
   END IF;
 END//
 
