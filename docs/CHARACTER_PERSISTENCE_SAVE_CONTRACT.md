@@ -133,3 +133,15 @@ No spawn coordinate or initial skin/health/armour value is invented by this cont
 | Production readiness | All gates above, verified backup/restore, reviewed rollback plan and explicit approval |
 
 A passing compile or disposable SQL test is not evidence of production readiness.
+
+## Disconnect snapshot caveat
+
+Do not make `OnPlayerDisconnect` the first or only place where live position is sampled. The open.mp callback reference notes that some player functions may be unreliable during disconnect, while the `GetPlayerPos` reference separately warns about unreliable values in that callback. The open.mp callback note says the broader disconnect issue is solved in open.mp, but this is not a substitute for a tested lifecycle path on the exact server build.
+
+Required implementation policy:
+
+- Capture and persist periodic/checkpoint snapshots while the player is connected and the character is active.
+- Treat disconnect save as a best-effort final checkpoint only, never as the recovery guarantee.
+- If a final snapshot cannot be read or validated, retain the last committed checkpoint; never overwrite it with zeroes, stale slot data, or an incomplete snapshot.
+- Test quit, timeout/crash, kick, and player-ID reuse separately on the pinned open.mp build. A timeout/crash cannot be assumed to execute a graceful final save.
+- On disconnect, copy immutable account/character IDs and the validated snapshot before clearing player-slot state. Any async completion must not mutate a newly connected player's slot.
