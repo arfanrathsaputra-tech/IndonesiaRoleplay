@@ -13,13 +13,15 @@ export MYSQL_PWD="$IRP_MYSQL_PASSWORD"
 mysql_cmd=(mysql --protocol=tcp --connect-timeout=5
   --host="$IRP_MYSQL_HOST" --port="$IRP_MYSQL_PORT"
   --user="$IRP_MYSQL_USER" --database="$IRP_MYSQL_DATABASE"
-  --default-character-set=utf8mb4 --batch --skip-column-names)
+  --default-character-set=utf8mb4 --init-command='SET SESSION check_constraint_checks=ON' --batch --skip-column-names)
 
 "${mysql_cmd[@]}" < database/indonesiaroleplay.sql
 "${mysql_cmd[@]}" < database/migrations/001_password_hash_varchar.sql
 "${mysql_cmd[@]}" < database/migrations/002_characters.sql
 
 query() { "${mysql_cmd[@]}" --execute "$1"; }
+[[ "$(query "SELECT @@SESSION.check_constraint_checks")" == "1" ]] || { echo "FAIL: MariaDB CHECK constraint enforcement must be enabled for every test connection" >&2; exit 1; }
+[[ "$(query "SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='character_stats' AND CONSTRAINT_NAME='chk_character_stats_complete'")" == "1" ]] || { echo "FAIL: character stats CHECK constraint is missing" >&2; exit 1; }
 expect_failure() {
   if query "$1" >/dev/null 2>&1; then
     echo "FAIL: SQL unexpectedly succeeded: $2" >&2
