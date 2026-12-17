@@ -256,6 +256,12 @@ grep -Fq 'expect_error_code 1644' tools/test-character-migration.sh || fail "cha
 grep -Fq 'expect_error_code 1062' tools/test-character-migration.sh || fail "duplicate-name SQL test must assert error code 1062"
 pass "character SQL error codes are explicit and integration-tested"
 
+grep -Fq 'UPDATE characters AS c' tools/test-character-migration.sh || fail "atomic character checkpoint SQL test missing"
+grep -Fq 'wrong account changed character position' tools/test-character-migration.sh || fail "wrong-account checkpoint isolation test missing"
+grep -Fq 'failed stats update partially changed position snapshot' tools/test-character-migration.sh || fail "multi-table checkpoint atomicity test missing"
+grep -Fq 'save without stats row partially changed position snapshot' tools/test-character-migration.sh || fail "missing-state-row checkpoint test missing"
+pass "owner-scoped atomic character checkpoint SQL regression tests present"
+
 grep -Fq 'g_CharacterCreateDialogOpen[playerid] = false;' "$source_file" || fail "character create dialog state must reset on connect and disconnect"
 pass "character create dialog state is cleared during session teardown"
 
