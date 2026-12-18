@@ -41,6 +41,8 @@ character_migration=database/migrations/002_characters.sql
 test -s "$character_migration" || fail "character ownership migration missing"
 grep -Fq 'FOREIGN KEY (account_id) REFERENCES accounts(id)' "$character_migration" || fail "character owner foreign key missing"
 grep -Fq 'ON DELETE RESTRICT' "$character_migration" || fail "account deletion must not orphan characters"
+grep -Fq "fk_characters_account" "$character_migration" || fail "named account ownership foreign key missing"
+grep -Fq "information_schema.KEY_COLUMN_USAGE" tools/test-character-migration.sh || fail "integration test must verify the installed account ownership foreign key"
 grep -Fq 'ENGINE=InnoDB' "$character_migration" || fail "character table must use InnoDB"
 grep -Fq 'account_id' "$character_migration" || fail "character owner field missing"
 grep -Fq 'UNIQUE KEY uq_characters_character_name (character_name)' "$character_migration" || fail "global character-name uniqueness constraint missing"
