@@ -110,6 +110,7 @@ jobs:
           set -euo pipefail
           bash -n tools/termux-check.sh
           bash -n tools/validate-staging.sh
+          bash -n tools/test-character-migration.sh
           bash tools/validate-staging.sh
 
       - name: Test headless control protocol reference codec
@@ -210,6 +211,14 @@ jobs:
         with:
           name: IndonesiaRoleplay-staging-build
           path: gamemodes
+
+      - name: Test fresh schema and character migrations against disposable MariaDB
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes mariadb-client
+          bash tools/test-character-migration.sh
 
       - name: Install 32-bit Linux runtime libraries
         shell: bash

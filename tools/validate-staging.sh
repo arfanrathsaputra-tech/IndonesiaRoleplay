@@ -37,6 +37,30 @@ grep -q 'UNIQUE KEY uq_accounts_username' "$schema_file" || fail "username uniqu
 grep -Fq 'MODIFY COLUMN password_hash VARCHAR(255)' database/migrations/001_password_hash_varchar.sql || fail "legacy hash-width migration missing"
 pass "account schema constraints present"
 
+character_migration=database/migrations/002_characters.sql
+test -s "$character_migration" || fail "character ownership migration missing"
+grep -Fq 'FOREIGN KEY (account_id) REFERENCES accounts(id)' "$character_migration" || fail "character owner foreign key missing"
+grep -Fq 'ON DELETE RESTRICT' "$character_migration" || fail "account deletion must not orphan characters"
+grep -Fq "fk_characters_account" "$character_migration" || fail "named account ownership foreign key missing"
+grep -Fq "information_schema.KEY_COLUMN_USAGE" tools/test-character-migration.sh || fail "integration test must verify the installed account ownership foreign key"
+grep -Fq 'ENGINE=InnoDB' "$character_migration" || fail "character table must use InnoDB"
+grep -Fq 'account_id' "$character_migration" || fail "character owner field missing"
+grep -Fq 'UNIQUE KEY uq_characters_character_name (character_name)' "$character_migration" || fail "global character-name uniqueness constraint missing"
+grep -Fq 'character_slots_used < 2' "$character_migration" || fail "database-enforced two-character limit missing"
+grep -Fq 'characters_before_insert' "$character_migration" || fail "character slot reservation trigger missing"
+grep -Fq 'characters_after_delete' "$character_migration" || fail "character slot release trigger missing"
+grep -Fq 'characters_before_update' "$character_migration" || fail "immutable character ownership trigger missing"
+grep -Fq 'Maximum **2 characters per account**' docs/CHARACTER_FOUNDATION.md || fail "approved two-character account limit missing from contract"
+grep -Fq 'globally unique' docs/CHARACTER_FOUNDATION.md || fail "global character-name policy missing from contract"
+! grep -Eiq '^[[:space:]]*(cash|bank|salary|job|vehicle|property|faction|spawn)[_[:space:]]' "$character_migration" || fail "character foundation migration contains unapproved gameplay state"
+test -s docs/CHARACTER_FOUNDATION.md || fail "character foundation contract missing"
+grep -Fq "never accept an account ID from the client" docs/CHARACTER_FOUNDATION.md || fail "character creation ownership trust boundary missing"
+grep -Fq "stale query results" docs/CHARACTER_FOUNDATION.md || fail "character session reuse test requirement missing"
+test -s tools/test-character-migration.sh || fail "disposable MariaDB character migration test missing"
+bash -n tools/test-character-migration.sh || fail "character migration test script syntax invalid"
+grep -Fq "disposable CI MariaDB" tools/test-character-migration.sh || fail "character migration test must disclose disposable DB scope"
+pass "character ownership migration, scope guardrails and disposable MariaDB test present"
+
 if git ls-files | grep -E '(^|/)(mysql[.]ini|[.]env|id_rsa|.*[.](pem|p12|pfx|key))$' >/dev/null; then
   fail "tracked credential or private-key file detected"
 fi
