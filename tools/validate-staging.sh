@@ -347,6 +347,6 @@ grep -Fq "SELECT ROW_COUNT()" tools/test-character-migration.sh || fail "idempot
 grep -Fq "failed stats update partially changed position snapshot" tools/test-character-migration.sh || fail "multi-table checkpoint atomicity test missing"
 grep -Fq "save without stats row partially changed position snapshot" tools/test-character-migration.sh || fail "missing-state-row checkpoint test missing"
 check_migration_line="$(grep -nF '"${mysql_cmd[@]}" < database/migrations/003_character_persistence.sql' tools/test-character-migration.sh | cut -d: -f1)"
-check_constraint_line="$(grep -nF 'information_schema.CHECK_CONSTRAINTS' tools/test-character-migration.sh | cut -d: -f1)"
+check_constraint_line="$(grep -nF 'information_schema.CHECK_CONSTRAINTS' tools/test-character-migration.sh | head -n1 | cut -d: -f1)"
 test "$check_migration_line" -lt "$check_constraint_line" || fail "CHECK metadata must be inspected only after migration 003 is applied"
 printf '\nAll static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
