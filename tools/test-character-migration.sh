@@ -56,9 +56,12 @@ expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES ($
 # Global uniqueness is case-insensitive under utf8mb4_unicode_ci.
 expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES ($owner_b,'ci_character_one')" 1062 "global duplicate name must hit the unique index"
 
-# Ownership cannot be reassigned, and orphan rows are blocked by the FK.
+# Ownership cannot be reassigned. A missing owner is rejected by the
+# BEFORE INSERT slot trigger before InnoDB reaches the FK check; verify both
+# protections independently rather than expecting the FK error to win.
 expect_mysql_error "UPDATE characters SET account_id=$owner_b WHERE character_name='CI_Character_One'" 1644 "character ownership must be rejected by the immutable-owner trigger"
-expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES (4294967295,'CI_Orphan_Test')" 1452 "orphan character must be rejected by the foreign key"
+expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES (4294967295,'CI_Orphan_Test')" 1644 "missing account must be rejected by the slot trigger"
+[[ "$(query "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='characters' AND CONSTRAINT_NAME='fk_characters_account' AND COLUMN_NAME='account_id' AND REFERENCED_TABLE_NAME='accounts' AND REFERENCED_COLUMN_NAME='id'")" == "1" ]] || { echo "FAIL: account ownership foreign key metadata is missing" >&2; exit 1; }
 
 # Deleting a character releases exactly one slot.
 query "DELETE FROM characters WHERE account_id=$owner_a AND character_name='CI_Character_Two'"
