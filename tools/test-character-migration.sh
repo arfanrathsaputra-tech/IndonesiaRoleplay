@@ -42,17 +42,6 @@ expect_failure() {
     exit 1
   fi
 }
-expect_error_code() {
-  local expected_code="$1" statement="$2" description="$3" output
-  if output="$(query "$statement" 2>&1)"; then
-    echo "FAIL: SQL unexpectedly succeeded: $description" >&2
-    exit 1
-  fi
-  if ! grep -Eq "ERROR ${expected_code} " <<<"$output"; then
-    echo "FAIL: expected MariaDB error ${expected_code} for $description; got: $output" >&2
-    exit 1
-  fi
-}
 
 # Seed a pre-existing character to verify migration backfill on upgrade.
 query "INSERT INTO accounts (username,password_hash) VALUES ('irp_ci_backfill_owner','ci-placeholder')"
@@ -138,10 +127,10 @@ expect_failure "UPDATE character_positions SET pos_x=1.0 WHERE character_id=$emp
 expect_failure "UPDATE character_positions SET angle=360.0 WHERE character_id=$state_char_id" "position angle must be below 360 degrees"
 expect_failure "UPDATE character_stats SET health=-1 WHERE character_id=$state_char_id" "negative health must be rejected"
 
-expect_error_code 1644 "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Three')" "third character must be rejected by the trigger"
+expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES ($owner_a,'CI_Character_Three')" 1644 "third character must be rejected by the slot trigger"
 
 # Global uniqueness is case-insensitive under utf8mb4_unicode_ci.
-expect_error_code 1062 "INSERT INTO characters (account_id,character_name) VALUES ($owner_b,'ci_character_one')" "global duplicate name must be rejected by the unique index"
+expect_mysql_error "INSERT INTO characters (account_id,character_name) VALUES ($owner_b,'ci_character_one')" 1062 "global duplicate name must hit the unique index"
 
 # Ownership cannot be reassigned, and orphan rows are blocked by the FK.
 expect_mysql_error "UPDATE characters SET account_id=$owner_b WHERE character_name='CI_Character_One'" 1644 "character ownership must be rejected by the immutable-owner trigger"
