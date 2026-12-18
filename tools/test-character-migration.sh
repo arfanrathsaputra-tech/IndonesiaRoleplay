@@ -6,10 +6,13 @@ set -euo pipefail
 : "${IRP_MYSQL_HOST:?missing IRP_MYSQL_HOST}"
 : "${IRP_MYSQL_PORT:?missing IRP_MYSQL_PORT}"
 : "${IRP_MYSQL_USER:?missing IRP_MYSQL_USER}"
-: "${IRP_MYSQL_PASSWORD:?missing IRP_MYSQL_PASSWORD}"
 : "${IRP_MYSQL_DATABASE:?missing IRP_MYSQL_DATABASE}"
 
-export MYSQL_PWD="$IRP_MYSQL_PASSWORD"
+if [[ -n "${IRP_MYSQL_PASSWORD:-}" ]]; then
+  export MYSQL_PWD="$IRP_MYSQL_PASSWORD"
+else
+  unset MYSQL_PWD || true
+fi
 mysql_cmd=(mysql --protocol=tcp --connect-timeout=5
   --host="$IRP_MYSQL_HOST" --port="$IRP_MYSQL_PORT"
   --user="$IRP_MYSQL_USER" --database="$IRP_MYSQL_DATABASE"
