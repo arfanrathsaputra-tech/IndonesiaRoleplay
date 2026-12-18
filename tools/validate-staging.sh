@@ -252,9 +252,13 @@ grep -Fq 'new bool:previousUnderscore = false;' "$source_file" || fail "characte
 pass "account-owned character creation, insert readback, duplicate handling and gameplay gate present"
 
 grep -Fq 'MYSQL_ERRNO = 1644' "$character_migration" || fail "character slot trigger must expose stable error code 1644"
-grep -Fq 'expect_error_code 1644' tools/test-character-migration.sh || fail "character slot-limit SQL test must assert error code 1644"
-grep -Fq 'expect_error_code 1062' tools/test-character-migration.sh || fail "duplicate-name SQL test must assert error code 1062"
-pass "character SQL error codes are explicit and integration-tested"
+grep -Fq 'expect_mysql_error' tools/test-character-migration.sh || fail "character SQL test must assert stable MySQL error codes"
+grep -Fq ' 1644 ' tools/test-character-migration.sh || fail "character slot-limit SQL test must assert error code 1644"
+grep -Fq ' 1062 ' tools/test-character-migration.sh || fail "duplicate-name SQL test must assert error code 1062"
+grep -Fq "information_schema.KEY_COLUMN_USAGE" tools/test-character-migration.sh || fail "integration test must verify the installed named account ownership foreign key"
+grep -Fq "missing account must be rejected by the slot trigger" tools/test-character-migration.sh || fail "missing account trigger error must be tested explicitly"
+grep -Fq "character ownership must be rejected by the immutable-owner trigger" tools/test-character-migration.sh || fail "immutable ownership error code must be tested explicitly"
+pass "character SQL error codes and named owner foreign key are explicit and integration-tested"
 
 grep -Fq 'g_CharacterCreateDialogOpen[playerid] = false;' "$source_file" || fail "character create dialog state must reset on connect and disconnect"
 pass "character create dialog state is cleared during session teardown"
@@ -335,4 +339,14 @@ grep -Fq 'g_BcryptOperationToken[playerid]++' <(sed -n '/^public OnPlayerDisconn
 pass "bcrypt failure, completion, connect, and disconnect cleanup validated"
 pass "bcrypt timeout cancellation and stale-operation protection present"
 
+grep -Fq "check_constraint_checks=ON" tools/test-character-migration.sh || fail "MariaDB CHECK constraints must be enabled for every SQL test connection"
+grep -Fq "information_schema.CHECK_CONSTRAINTS" tools/test-character-migration.sh || fail "character CHECK constraint metadata must be verified"
+grep -Fq "UPDATE characters AS c" tools/test-character-migration.sh || fail "atomic character checkpoint SQL test missing"
+grep -Fq "wrong account changed character position" tools/test-character-migration.sh || fail "wrong-account checkpoint isolation test missing"
+grep -Fq "SELECT ROW_COUNT()" tools/test-character-migration.sh || fail "idempotent checkpoint affected-row regression test missing"
+grep -Fq "failed stats update partially changed position snapshot" tools/test-character-migration.sh || fail "multi-table checkpoint atomicity test missing"
+grep -Fq "save without stats row partially changed position snapshot" tools/test-character-migration.sh || fail "missing-state-row checkpoint test missing"
+check_migration_line="$(grep -nF '"${mysql_cmd[@]}" < database/migrations/003_character_persistence.sql' tools/test-character-migration.sh | cut -d: -f1)"
+check_constraint_line="$(grep -nF 'information_schema.CHECK_CONSTRAINTS' tools/test-character-migration.sh | cut -d: -f1)"
+test "$check_migration_line" -lt "$check_constraint_line" || fail "CHECK metadata must be inspected only after migration 003 is applied"
 printf '\nAll static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
