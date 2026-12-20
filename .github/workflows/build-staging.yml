@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - staging
+      - 'feature/**'
     paths:
       - "gamemodes/**"
       - "database/**"
@@ -15,6 +16,7 @@ on:
   push:
     branches:
       - staging
+      - 'feature/**'
     paths:
       - "gamemodes/**"
       - "database/**"

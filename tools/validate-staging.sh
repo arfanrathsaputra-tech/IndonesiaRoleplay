@@ -26,7 +26,10 @@ grep -Fq 'if (!g_LoggedIn[playerid])' "$source_file" || fail "unauthenticated co
 pass "authentication source guardrails present"
 grep -Fq 'stock FailBcryptSession(playerid)' "$source_file" || fail "BCrypt failure handler missing"
 grep -Fq 'stock StartBcryptOperation(playerid, operation)' "$source_file" || fail "BCrypt timeout scheduling missing"
-grep -Fq 'public OnBcryptTimeout(playerid, sessionToken, operation)' "$source_file" || fail "BCrypt timeout callback missing"
+grep -Fq 'new g_BcryptOperationToken[MAX_PLAYERS];' "$source_file" || fail "BCrypt timeout generation token missing"
+grep -Fq 'public OnBcryptTimeout(playerid, sessionToken, operationToken)' "$source_file" || fail "BCrypt timeout callback missing"
+grep -Fq 'g_BcryptOperationToken[playerid] != operationToken' "$source_file" || fail "stale BCrypt timeout is not rejected"
+grep -Fq 'g_BcryptOperationToken[playerid]++' "$source_file" || fail "BCrypt operation generation is not invalidated"
 grep -Fq 'FinishBcryptOperation(targetid, BCRYPT_OPERATION_HASH)' "$source_file" || fail "late hash callback is not guarded"
 grep -Fq 'FinishBcryptOperation(targetid, BCRYPT_OPERATION_VERIFY)' "$source_file" || fail "late verify callback is not guarded"
 grep -Fq 'if (!bcrypt_hash(playerid,' "$source_file" || fail "bcrypt_hash dispatch result is unchecked"
@@ -94,9 +97,40 @@ grep -Fq 'g_RegistrationAwaitingConfirmation[playerid] = true;' "$source_file" |
 grep -Fq 'g_AuthPending[targetid] = true;' "$source_file" || fail "registration persistence does not hold the authentication lock"
 grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
 ! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
-test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 3 || fail "all three authentication query enqueue results must be checked"
+test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 5 || fail "all five account/character query enqueue results must be checked"
 grep -Fq 'appends a SQL comment containing the player ID and current session token' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose per-session SQL correlation"
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
+
+grep -Fq 'SELECT id, password_hash FROM accounts WHERE username' "$source_file" || fail "account readback must retrieve account ID and password hash"
+grep -Fq 'SELECT id, character_name FROM characters WHERE account_id = %d ORDER BY id ASC LIMIT 21 OFFSET %d' "$source_file" || fail "character list query must be account-scoped, deterministic and paginated"
+grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -1;' "$source_file" || fail "previous-page navigation sentinel missing"
+grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = -2;' "$source_file" || fail "next-page navigation sentinel missing"
+grep -Fq 'g_CharacterListIDs[MAX_PLAYERS][22]' "$source_file" || fail "character dialog row map must include two navigation rows"
+grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' "$source_file" || fail "character list callback lacks operation-token protection"
+grep -Fq 'strcmp(callback, "OnCharacterList", true) != 0' "$source_file" || fail "character-list query errors are not recognized"
+grep -Fq 'g_CharacterListIDs[playerid][g_CharacterListRowCount[playerid]++] = characterID;' "$source_file" || fail "character display rows must retain database IDs"
+grep -Fq 'format(line, sizeof line, "%s\n", characterName);' "$source_file" || fail "character names must be separated by real dialog newlines"
+! grep -Fq 'format(line, sizeof line, "%s\\n", characterName);' "$source_file" || fail "character dialog must not display a literal backslash-n sequence"
+awk '
+  /format\(line, sizeof line, "%s\\n", characterName\);/ { formatted = NR }
+  /if \(strlen\(dialogText\) \+ strlen\(line\) >= sizeof dialogText - 1\) break;/ { guarded = NR }
+  /g_CharacterListIDs\[playerid\]\[g_CharacterListRowCount\[playerid\]\+\+\] = characterID;/ { mapped = NR }
+  END { exit !(formatted > 0 && guarded > formatted && mapped > guarded) }
+' "$source_file" || fail "character row mapping must happen only after dialog buffer capacity is checked"
+grep -Fq 'listitem >= g_CharacterListRowCount[playerid]' "$source_file" || fail "character list dialog index bounds missing"
+grep -Fq 'new bool:g_CharacterDialogOpen[MAX_PLAYERS];' "$source_file" || fail "character dialog one-response state missing"
+grep -Fq 'if (!g_CharacterDialogOpen[playerid]) return 1;' "$source_file" || fail "duplicate/stale character dialog responses must be ignored"
+grep -Fq 'g_CharacterDialogOpen[playerid] = true;' "$source_file" || fail "character dialog state must open only after successful display"
+test "$(grep -Fc 'g_CharacterDialogOpen[playerid] = false;' "$source_file")" -ge 3 || fail "character dialog state must reset on connect, disconnect and response"
+
+grep -Fq 'SELECT id, character_name FROM characters WHERE id = %d AND account_id = %d LIMIT 1' "$source_file" || fail "selected character must be re-verified against authenticated account ownership"
+grep -Fq 'g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_VERIFY' "$source_file" || fail "character verification callback lacks operation-state guard"
+grep -Fq 'g_CharacterSpawnReady[playerid] = false;' "$source_file" || fail "character activation must not imply a configured spawn location"
+grep -Fq 'g_ActiveCharacterName[playerid][0] = EOS;' "$source_file" || fail "disconnect must clear the active character name"
+grep -Fq 'g_CharacterSelected[playerid] = false;' "$source_file" || fail "disconnect must clear selected character state"
+grep -Fq '|| !g_CharacterSpawnReady[playerid]' "$source_file" || fail "spawn callback must remain blocked until explicit spawn configuration"
+
+
 pass "async database failure and session-reuse guardrails present"
 
 test -s docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "authentication runtime test plan missing"
@@ -240,3 +274,8 @@ grep -Fq 'openmp-mysql-connect-smoke.log' .github/workflows/build-staging.yml ||
 grep -Fq '"docs/**"' .github/workflows/build-staging.yml || fail "documentation changes are not included in CI path filters"
 pass "disposable MariaDB service, Pawn SELECT probe and CI wiring present"
 printf '\nAll staging static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
+
+# Character activation gate: chat and commands remain unavailable until spawn policy is ready.
+grep -Fq 'g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid]' "$source_file" || fail "chat must remain blocked until character spawn is ready"
+grep -Fq 'if (!g_CharacterSelected[playerid] || g_CharacterID[playerid] <= 0 || !g_CharacterSpawnReady[playerid])' "$source_file" || fail "commands must remain blocked until character spawn is ready"
+pass "chat, commands and spawn are gated on a fully ready character"
