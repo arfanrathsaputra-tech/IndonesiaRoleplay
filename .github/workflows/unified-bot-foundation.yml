@@ -8,7 +8,7 @@ on:
       - ".github/workflows/unified-bot-foundation.yml"
   push:
     branches:
-      - "feature/unified-bot-foundation"
+      - "feature/roleplay-bot-ecosystem"
     paths:
       - "botapp/**"
       - "tests/test_bot_foundation.py"
@@ -26,6 +26,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "false"
       - name: Run standard-library unit tests
         run: python -m unittest discover -s tests -v
