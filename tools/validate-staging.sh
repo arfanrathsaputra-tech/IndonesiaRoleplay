@@ -349,4 +349,22 @@ grep -Fq "save without stats row partially changed position snapshot" tools/test
 check_migration_line="$(grep -nF '"${mysql_cmd[@]}" < database/migrations/003_character_persistence.sql' tools/test-character-migration.sh | cut -d: -f1)"
 check_constraint_line="$(grep -nF 'information_schema.CHECK_CONSTRAINTS' tools/test-character-migration.sh | head -n1 | cut -d: -f1)"
 test "$check_migration_line" -lt "$check_constraint_line" || fail "CHECK metadata must be inspected only after migration 003 is applied"
+# RPO-0 acknowledged-save guardrails.
+grep -Fq '#define DB_OPERATION_CHARACTER_STATE_SAVE (8)' "$source_file" || fail "character save operation missing"
+grep -Fq 'stock StartCharacterStateSave(playerid)' "$source_file" || fail "server-observed character save entry point missing"
+save_block="$(sed -n '/^stock StartCharacterStateSave/,/^}/p' "$source_file")"
+grep -Fq '!g_CharacterStateLoaded[playerid]' <<<"$save_block" || fail "save must require loaded persistent state"
+grep -Fq '!g_CharacterSpawnReady[playerid]' <<<"$save_block" || fail "save must require approved spawn readiness"
+grep -Fq 'GetPlayerPos(playerid, posX, posY, posZ)' <<<"$save_block" || fail "save must sample server position"
+grep -Fq 'GetPlayerHealth(playerid, health)' <<<"$save_block" || fail "save must sample server health"
+grep -Fq 'WHERE c.id=%d AND c.account_id=%d' <<<"$save_block" || fail "save must be scoped to character and owner"
+grep -Fq 'INNER JOIN character_positions p' <<<"$save_block" || fail "save must atomically update both state tables"
+grep -Fq 'OnCharacterStateSaveWritten' "$source_file" || fail "save completion callback missing"
+grep -Fq 'OnCharacterStateSaveVerified' "$source_file" || fail "save readback callback missing"
+grep -Fq 'g_CharacterStateSaveConfirmed[playerid] = true;' <(sed -n '/^public OnCharacterStateSaveVerified/,/^}/p' "$source_file") || fail "save cannot be acknowledged before readback"
+grep -Fq 'cache_num_rows() != 1' <(sed -n '/^public OnCharacterStateSaveVerified/,/^}/p' "$source_file") || fail "save readback must prove one owner-scoped row"
+grep -Fq 'g_CharacterStateSaveTimer[playerid] = SetTimerEx' "$source_file" || fail "save timeout must be bounded"
+grep -Fq 'OnCharacterStateSaveWritten' <(sed -n '/^public OnQueryError/,/^}/p' "$source_file") || fail "save SQL errors must be handled fail-closed"
+pass "RPO-0 acknowledged-save path and readback guardrails present"
+
 printf '\nAll static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'

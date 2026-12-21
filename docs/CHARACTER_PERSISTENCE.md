@@ -1,6 +1,6 @@
 # Character persistence contract
 
-Status: database storage foundation and asynchronous, account-scoped state loading are implemented on the draft runtime branch. Runtime saving and spawn activation are not implemented.
+Status: database storage foundation, account-scoped state loading, and a gated asynchronous snapshot-save path with owner-scoped readback are implemented on the draft runtime branch. Save lifecycle activation and spawn remain disabled.
 
 Migration: `database/migrations/003_character_persistence.sql`
 Prerequisites: fresh account schema, then migrations 001 and 002.
@@ -24,7 +24,7 @@ Prerequisites: fresh account schema, then migrations 001 and 002.
 4. Implemented: retain the loaded snapshot in server-side player state only. Loading does not move the player, call `SpawnPlayer`, clear spectating, enable chat/commands, or set `g_CharacterSpawnReady`.
 5. Still required: save only server-observed values; never accept client-supplied coordinates, skin, health, or armor as authoritative.
 6. Still required: write a complete snapshot atomically and update timestamps only after the write succeeds.
-7. Still required: define save cadence, crash recovery, and disconnect handling. Do not depend on `OnPlayerDisconnect` as the only persistence mechanism.
+7. Implemented foundation: `StartCharacterStateSave` samples only server-observed values, quantizes them to migration 003 DECIMAL scales, and writes position plus stats in one owner-scoped InnoDB multi-table UPDATE. A second owner-scoped SELECT must match the complete snapshot before `g_CharacterStateSaveConfirmed` becomes true. Failed enqueue, SQL error, timeout, missing owner/state row, or readback mismatch fails closed. Stale callbacks are guarded by session, character, operation token, and operation state. The entry point requires loaded state and approved spawn readiness and is not called while spawn remains disabled.\n8. Still required: wire reviewed checkpoint cadence and immediate-save lifecycle events after gameplay/spawn policy approval; test crash recovery, disconnect, shutdown drain, and client round-trip.
 
 ## First-spawn area selection
 
@@ -32,7 +32,7 @@ Design decision: use the public park at **Pershing Square, Los Santos** as the f
 
 The published map bounds for Pershing Square are approximately X 1441–1584 and Y -1722–-1578. These are area bounds, **not spawn coordinates**. The San Andreas coordinate-map reference explicitly notes that a flat map does not provide ground height (Z); it must be sampled in-game or through a verified 3D map workflow. Therefore no coordinate tuple is promoted from a map pin or object placement into a player spawn. Do not use the center or any object coordinate as a player spawn. The exact pedestrian point, ground Z, facing angle, collision clearance, road/traffic separation, and safe movement space must be verified in the unmodified game world before it is written to the database or used by Pawn. The current repository contains no map/interior assets and no in-game collision test, so the spawn remains disabled. For the base map, the intended initial context is exterior Los Santos (interior 0, virtual world 0), subject to runtime verification.
 
-## Decisions deliberately not encoded
+## RPO-0 acknowledgement semantics\n\nThe accepted target is zero loss for a snapshot already acknowledged as saved. The runtime does not acknowledge success when the UPDATE is merely enqueued. The single InnoDB multi-table UPDATE is followed by an owner-scoped exact-value readback; only one matching row marks the snapshot confirmed. The write is one autocommit statement, so position and stats cannot be acknowledged as a partial pair. This contract assumes the database server's InnoDB durability settings preserve committed transactions across a database-host crash; those settings and backup/restore behavior require separate verification before production claims.\n\nThis does not guarantee zero loss for changes that have not reached a successful save acknowledgement. Since spawn and gameplay remain locked, no periodic timer or disconnect save is activated in this patch. The save entry point is deliberately dormant until spawn policy and checkpoint cadence are approved and runtime-tested.\n\n## Decisions deliberately not encoded
 
 - Exact first-spawn point, facing angle, and fallback policy (area selected; point not verified).
 - Initial skin and initial health/armor values.

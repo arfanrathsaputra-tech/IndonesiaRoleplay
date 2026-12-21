@@ -23,10 +23,12 @@
 #define DB_OPERATION_CHARACTER_CREATE (5)
 #define DB_OPERATION_CHARACTER_READBACK (6)
 #define DB_OPERATION_CHARACTER_STATE_LOAD (7)
+#define DB_OPERATION_CHARACTER_STATE_SAVE (8)
 #define DIALOG_CHARACTER_LIST (1002)
 #define DIALOG_CHARACTER_CREATE (1003)
 #define MAX_AUTH_QUERY_LENGTH (512)
 #define CHARACTER_STATE_LOAD_TIMEOUT_MS (30000)
+#define CHARACTER_STATE_SAVE_TIMEOUT_MS (30000)
 #define BCRYPT_OPERATION_TIMEOUT_MS (30000)
 #define BCRYPT_OPERATION_HASH (1)
 #define BCRYPT_OPERATION_VERIFY (2)
@@ -50,6 +52,8 @@ new Float:g_CharacterArmor[MAX_PLAYERS];
 new g_ActiveCharacterName[MAX_PLAYERS][25];
 new bool:g_CharacterPending[MAX_PLAYERS];
 new g_CharacterStateLoadTimer[MAX_PLAYERS];
+new g_CharacterStateSaveTimer[MAX_PLAYERS];
+new bool:g_CharacterStateSaveConfirmed[MAX_PLAYERS];
 new bool:g_CharacterDialogOpen[MAX_PLAYERS];
 new bool:g_CharacterCreateDialogOpen[MAX_PLAYERS];
 new g_CharacterOperationToken[MAX_PLAYERS];
@@ -80,6 +84,9 @@ forward OnCharacterCreated(playerid, sessionToken, operationToken);
 forward OnCharacterReadback(playerid, sessionToken, operationToken, characterID);
 forward OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterID);
 forward OnCharacterStateLoadTimeout(playerid, sessionToken, operationToken, characterID);
+forward OnCharacterStateSaveWritten(playerid, sessionToken, operationToken, characterID);
+forward OnCharacterStateSaveVerified(playerid, sessionToken, operationToken, characterID);
+forward OnCharacterStateSaveTimeout(playerid, sessionToken, operationToken, characterID);
 forward OnAccountRegistered(playerid, sessionToken);
 forward OnPasswordHashed(playerid, hashid, targetid, sessionToken);
 forward OnPasswordVerified(playerid, bool:success, targetid, sessionToken);
@@ -237,6 +244,9 @@ public OnPlayerConnect(playerid)
 {
     if (g_CharacterStateLoadTimer[playerid] > 0) KillTimer(g_CharacterStateLoadTimer[playerid]);
     g_CharacterStateLoadTimer[playerid] = 0;
+    if (g_CharacterStateSaveTimer[playerid] > 0) KillTimer(g_CharacterStateSaveTimer[playerid]);
+    g_CharacterStateSaveTimer[playerid] = 0;
+    g_CharacterStateSaveConfirmed[playerid] = false;
     if (g_BcryptTimeoutTimer[playerid] > 0) KillTimer(g_BcryptTimeoutTimer[playerid]);
     g_BcryptTimeoutTimer[playerid] = 0;
     g_BcryptOperationToken[playerid]++;
@@ -307,6 +317,9 @@ public OnPlayerDisconnect(playerid, reason)
 {
     if (g_CharacterStateLoadTimer[playerid] > 0) KillTimer(g_CharacterStateLoadTimer[playerid]);
     g_CharacterStateLoadTimer[playerid] = 0;
+    if (g_CharacterStateSaveTimer[playerid] > 0) KillTimer(g_CharacterStateSaveTimer[playerid]);
+    g_CharacterStateSaveTimer[playerid] = 0;
+    g_CharacterStateSaveConfirmed[playerid] = false;
     if (g_BcryptTimeoutTimer[playerid] > 0) KillTimer(g_BcryptTimeoutTimer[playerid]);
     g_BcryptTimeoutTimer[playerid] = 0;
     g_BcryptOperationToken[playerid]++;
@@ -404,7 +417,9 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
         strcmp(callback, "OnCharacterVerify", true) != 0 &&
         strcmp(callback, "OnCharacterCreated", true) != 0 &&
         strcmp(callback, "OnCharacterReadback", true) != 0 &&
-        strcmp(callback, "OnCharacterStateLoaded", true) != 0)
+        strcmp(callback, "OnCharacterStateLoaded", true) != 0 &&
+        strcmp(callback, "OnCharacterStateSaveWritten", true) != 0 &&
+        strcmp(callback, "OnCharacterStateSaveVerified", true) != 0)
     {
         return 1;
     }
@@ -416,6 +431,7 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
     else if (strcmp(callback, "OnCharacterCreated", true) == 0) failedOperation = DB_OPERATION_CHARACTER_CREATE;
     else if (strcmp(callback, "OnCharacterReadback", true) == 0) failedOperation = DB_OPERATION_CHARACTER_READBACK;
     else if (strcmp(callback, "OnCharacterStateLoaded", true) == 0) failedOperation = DB_OPERATION_CHARACTER_STATE_LOAD;
+    else if (strcmp(callback, "OnCharacterStateSaveWritten", true) == 0 || strcmp(callback, "OnCharacterStateSaveVerified", true) == 0) failedOperation = DB_OPERATION_CHARACTER_STATE_SAVE;
 
     printf("[IndonesiaRoleplay] Authentication query failed (error %d).", errorid);
 
@@ -430,6 +446,11 @@ public OnQueryError(errorid, const error[], const callback[], const query[], MyS
             {
                 KillTimer(g_CharacterStateLoadTimer[playerid]);
                 g_CharacterStateLoadTimer[playerid] = 0;
+            }
+            if (g_CharacterStateSaveTimer[playerid] > 0)
+            {
+                KillTimer(g_CharacterStateSaveTimer[playerid]);
+                g_CharacterStateSaveTimer[playerid] = 0;
             }
             g_DatabasePending[playerid] = false;
             g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
@@ -865,6 +886,165 @@ public OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterI
 
     SendClientMessage(playerid, 0x2ECC71FF,
         "State karakter berhasil dimuat dan divalidasi. Spawn tetap terkunci sampai kebijakan spawn disetujui dan diuji.");
+    return 1;
+}
+
+// Persist one complete snapshot sampled from server state. This API is gated
+// on the approved gameplay state; it never accepts client-supplied values.
+stock StartCharacterStateSave(playerid)
+{
+    if (!IsPlayerConnected(playerid) || !g_LoggedIn[playerid] ||
+        !g_CharacterSelected[playerid] || !g_CharacterStateLoaded[playerid] ||
+        !g_CharacterSpawnReady[playerid] || g_CharacterID[playerid] <= 0 ||
+        g_AccountID[playerid] <= 0 || g_CharacterPending[playerid] ||
+        g_DatabasePending[playerid]) return 0;
+
+    new Float:posX, Float:posY, Float:posZ, Float:angle;
+    new Float:health, Float:armor;
+    if (!GetPlayerPos(playerid, posX, posY, posZ) ||
+        !GetPlayerFacingAngle(playerid, angle) ||
+        !GetPlayerHealth(playerid, health) ||
+        !GetPlayerArmour(playerid, armor)) return 0;
+
+    new interiorID = GetPlayerInterior(playerid);
+    new virtualWorld = GetPlayerVirtualWorld(playerid);
+    new skinID = GetPlayerSkin(playerid);
+    if (posX < -3000.0 || posX > 3000.0 ||
+        posY < -3000.0 || posY > 3000.0 ||
+        posZ < -1000.0 || posZ > 3000.0 ||
+        angle < 0.0 || angle >= 360.0 ||
+        interiorID < 0 || interiorID > 255 || virtualWorld < 0 ||
+        skinID < 0 || skinID > 311 || skinID == 74 ||
+        health <= 0.0 || health > 255.0 ||
+        armor < 0.0 || armor > 255.0) return 0;
+
+    // Match migration 003 DECIMAL scales before writing and exact readback.
+    posX = floatround(posX * 10000.0) / 10000.0;
+    posY = floatround(posY * 10000.0) / 10000.0;
+    posZ = floatround(posZ * 10000.0) / 10000.0;
+    angle = floatround(angle * 1000.0) / 1000.0;
+    health = floatround(health * 100.0) / 100.0;
+    armor = floatround(armor * 100.0) / 100.0;
+
+    g_CharacterPosX[playerid] = posX;
+    g_CharacterPosY[playerid] = posY;
+    g_CharacterPosZ[playerid] = posZ;
+    g_CharacterAngle[playerid] = angle;
+    g_CharacterInterior[playerid] = interiorID;
+    g_CharacterVirtualWorld[playerid] = virtualWorld;
+    g_CharacterSkin[playerid] = skinID;
+    g_CharacterHealth[playerid] = health;
+    g_CharacterArmor[playerid] = armor;
+
+    new query[MAX_AUTH_QUERY_LENGTH];
+    new operationToken = ++g_CharacterOperationToken[playerid];
+    mysql_format(g_SQL, query, sizeof query,
+        "/* irp_state_save p=%d s=%d o=%d */ UPDATE characters c INNER JOIN character_positions p ON p.character_id=c.id INNER JOIN character_stats s ON s.character_id=c.id SET p.pos_x=%f,p.pos_y=%f,p.pos_z=%f,p.angle=%f,p.interior_id=%d,p.virtual_world=%d,p.updated_at=NOW(),s.skin_id=%d,s.health=%f,s.armor=%f,s.updated_at=NOW() WHERE c.id=%d AND c.account_id=%d",
+        playerid, g_SessionToken[playerid], operationToken,
+        posX, posY, posZ, angle, interiorID, virtualWorld, skinID,
+        health, armor, g_CharacterID[playerid], g_AccountID[playerid]);
+
+    g_CharacterPending[playerid] = true;
+    g_DatabasePending[playerid] = true;
+    g_DatabaseOperation[playerid] = DB_OPERATION_CHARACTER_STATE_SAVE;
+    g_CharacterStateSaveConfirmed[playerid] = false;
+    if (!StoreDatabaseQuery(playerid, query, sizeof query))
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    g_CharacterStateSaveTimer[playerid] = SetTimerEx("OnCharacterStateSaveTimeout",
+        CHARACTER_STATE_SAVE_TIMEOUT_MS, false, "iiii",
+        playerid, g_SessionToken[playerid], operationToken, g_CharacterID[playerid]);
+    if (!g_CharacterStateSaveTimer[playerid])
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    if (!mysql_tquery(g_SQL, query, "OnCharacterStateSaveWritten", "iiii",
+        playerid, g_SessionToken[playerid], operationToken, g_CharacterID[playerid]))
+    {
+        g_CharacterPending[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 0;
+    }
+    return 1;
+}
+
+public OnCharacterStateSaveTimeout(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] ||
+        g_CharacterID[playerid] != characterID || !g_CharacterPending[playerid] ||
+        !g_DatabasePending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_SAVE) return 1;
+
+    g_CharacterStateSaveTimer[playerid] = 0;
+    g_CharacterPending[playerid] = false;
+    g_CharacterOperationToken[playerid]++;
+    g_CharacterStateSaveConfirmed[playerid] = false;
+    FailDatabaseSession(playerid);
+    return 1;
+}
+
+public OnCharacterStateSaveWritten(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] ||
+        g_CharacterID[playerid] != characterID || g_AccountID[playerid] <= 0 ||
+        !g_CharacterPending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_SAVE) return 1;
+
+    // Verify the exact complete snapshot after the autocommit UPDATE completes.
+    new query[MAX_AUTH_QUERY_LENGTH];
+    mysql_format(g_SQL, query, sizeof query,
+        "/* irp_state_save_verify p=%d s=%d o=%d */ SELECT c.id FROM characters c INNER JOIN character_positions p ON p.character_id=c.id INNER JOIN character_stats s ON s.character_id=c.id WHERE c.id=%d AND c.account_id=%d AND p.pos_x=%f AND p.pos_y=%f AND p.pos_z=%f AND p.angle=%f AND p.interior_id=%d AND p.virtual_world=%d AND s.skin_id=%d AND s.health=%f AND s.armor=%f LIMIT 1",
+        playerid, sessionToken, operationToken, characterID, g_AccountID[playerid],
+        g_CharacterPosX[playerid], g_CharacterPosY[playerid], g_CharacterPosZ[playerid],
+        g_CharacterAngle[playerid], g_CharacterInterior[playerid],
+        g_CharacterVirtualWorld[playerid], g_CharacterSkin[playerid],
+        g_CharacterHealth[playerid], g_CharacterArmor[playerid]);
+    if (!StoreDatabaseQuery(playerid, query, sizeof query) ||
+        !mysql_tquery(g_SQL, query, "OnCharacterStateSaveVerified", "iiii",
+            playerid, sessionToken, operationToken, characterID))
+    {
+        FailDatabaseSession(playerid);
+        return 1;
+    }
+    return 1;
+}
+
+public OnCharacterStateSaveVerified(playerid, sessionToken, operationToken, characterID)
+{
+    if (!IsCurrentSession(playerid, sessionToken)) return 1;
+    if (!g_LoggedIn[playerid] || !g_CharacterSelected[playerid] ||
+        g_CharacterID[playerid] != characterID || g_AccountID[playerid] <= 0 ||
+        !g_CharacterPending[playerid] ||
+        g_CharacterOperationToken[playerid] != operationToken ||
+        g_DatabaseOperation[playerid] != DB_OPERATION_CHARACTER_STATE_SAVE) return 1;
+
+    if (cache_num_rows() != 1)
+    {
+        g_CharacterStateSaveConfirmed[playerid] = false;
+        FailDatabaseSession(playerid);
+        return 1;
+    }
+    if (g_CharacterStateSaveTimer[playerid] > 0)
+    {
+        KillTimer(g_CharacterStateSaveTimer[playerid]);
+        g_CharacterStateSaveTimer[playerid] = 0;
+    }
+    g_CharacterPending[playerid] = false;
+    g_DatabasePending[playerid] = false;
+    g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
+    ClearDatabaseQuery(playerid);
+    g_CharacterStateSaveConfirmed[playerid] = true;
+    SendClientMessage(playerid, 0x2ECC71FF,
+        "Snapshot karakter tersimpan dan terverifikasi di database.");
     return 1;
 }
 
