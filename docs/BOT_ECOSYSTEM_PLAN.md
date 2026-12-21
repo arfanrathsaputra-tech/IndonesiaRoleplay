@@ -1,10 +1,10 @@
 # IndonesiaRoleplay Bot Ecosystem
 
-Status: architecture baseline; not a production deployment or a claim that bots are already running.
+Status: unified-application architecture baseline; not a production deployment or a claim that bots are already running.
 
 ## Goals and boundaries
 
-Provide independent assistants for the community, staff, developers, player support, game operations, events, analytics, economy oversight, and in-game NPC dialogue. Each service must be independently deployable, observable, rate-limited, and removable without taking down the open.mp gamemode.
+Provide one unified bot application for the community, staff, developers, player support, game operations, events, analytics, economy oversight, and in-game NPC dialogue. The modules run under one application and shared deployment, with internal permission boundaries, independent health checks, rate limits, and module-level disable switches.
 
 The current repository is a Pawn/open.mp development scaffold with a MariaDB/MySQL R41-4 dependency. It is not a production-ready game server. Bot work must not assume that character activation, economy, faction, property, or other RP systems are already complete.
 
@@ -22,7 +22,7 @@ The current repository is a Pawn/open.mp development scaffold with a MariaDB/MyS
 | Event assistant | Event schedules, sign-ups, reminders, attendance summaries | Manage only its own event records |
 | In-game NPC dialogue | Context-aware, bounded dialogue and scripted service routing | No direct account, economy, inventory, or admin mutation |
 
-These are logical services. They may share libraries and a common deployment pipeline, but privileged domains must remain separated.
+These are logical modules inside one application, not separately hosted services. Use a single process/container and one deployment unit initially. Keep module interfaces explicit, isolate privileged adapters, and allow individual modules to be disabled without disabling the whole application.
 
 ## Architecture
 
@@ -39,7 +39,7 @@ The open.mp gamemode remains authoritative for game state. Bots must not connect
 
 For NPC dialogue, use a separate asynchronous bridge. The Pawn game loop must never wait for an LLM/network response. Requests need deadlines, per-player quotas, bounded context, caching for repeated prompts, moderation, and a deterministic fallback line or scripted response when the service is unavailable. Do not send passwords, session tokens, private account data, or unnecessary chat history to an AI provider.
 
-The bridge protocol and callback lifecycle must be designed and tested in an isolated runtime before any gamemode integration. No guessed spawn coordinates or gameplay state may be introduced.
+The bridge protocol and callback lifecycle must be designed and tested in an isolated runtime before any gamemode integration. The bridge is a module within the unified bot application, not a separately hosted service. No guessed spawn coordinates or gameplay state may be introduced.
 
 ## Security and operational controls
 
@@ -56,18 +56,18 @@ The bridge protocol and callback lifecycle must be designed and tested in an iso
 
 ### Phase 0 — prerequisites and design
 - Confirm Discord server and channel scope, staff roles, and moderation policy.
-- Confirm hosting target, network boundaries, service runtime, and secret-manager capability.
+- Confirm where the single application may run, network boundaries, runtime, and secret-manager capability. Do not assume the existing game host can run it.
 - Confirm whether a separate disposable DB and isolated open.mp runtime are available.
 - Agree on NPC capabilities, languages, content policy, and per-player usage limits.
 - Produce threat model, event schemas, permission matrix, and service runbooks.
 
 ### Phase 1 — safe read-only foundations
-- Build shared configuration validation, structured logging, health endpoints, webhook verification, rate limiting, and test fixtures.
-- Add GitHub/CI read-only assistant and server health observer.
+- Build the unified application skeleton with module registration, shared configuration validation, structured logging, health endpoints, webhook verification, rate limiting, and test fixtures.
+- Add GitHub/CI read-only assistant and server health observer as modules in the same application.
 - Validate with mock events and disposable data; prove that no write-capable action is reachable.
 
 ### Phase 2 — community and support
-- Add Discord FAQ, ticket intake, rules lookup, and event registration with channel/role allowlists.
+- Add Discord FAQ, ticket intake, rules lookup, and event registration as modules with channel/role allowlists.
 - Add staff review queues; all moderation decisions remain manual.
 
 ### Phase 3 — game telemetry observers
