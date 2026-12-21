@@ -375,4 +375,20 @@ grep -Fq 'OnCharacterStateSaveWritten' <(sed -n '/^public OnQueryError/,/^}/p' "
 grep -Fq '!mysql_tquery(g_SQL, query, "OnCharacterStateSaveVerified"' <(sed -n '/^public OnCharacterStateSaveWritten/,/^}/p' "$source_file") || fail "save readback query enqueue result must be checked"
 pass "RPO-0 acknowledged-save path and readback guardrails present"
 
+# Verify that the second phase proves the exact owner-scoped snapshot, not merely
+# that a row with the selected character ID exists. Keep the save deadline active
+# until this verification callback has completed successfully.
+save_written_block="$(sed -n '/^public OnCharacterStateSaveWritten/,/^}/p' "$source_file")"
+save_verified_block="$(sed -n '/^public OnCharacterStateSaveVerified/,/^}/p' "$source_file")"
+grep -Fq '/* irp_state_save_verify p=%d s=%d o=%d */ SELECT c.id' <<<"$save_written_block" || fail "save readback query must carry the player/session/operation correlation"
+grep -Fq 'WHERE c.id=%d AND c.account_id=%d' <<<"$save_written_block" || fail "save readback must independently enforce character ownership"
+for field in 'p.pos_x=%f' 'p.pos_y=%f' 'p.pos_z=%f' 'p.angle=%f' 'p.interior_id=%d' 'p.virtual_world=%d' 's.skin_id=%d' 's.health=%f' 's.armor=%f'; do
+  grep -Fq "$field" <<<"$save_written_block" || fail "save readback must compare persisted field $field"
+done
+grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' <<<"$save_written_block" || fail "save write callback must reject stale operation tokens"
+grep -Fq 'g_CharacterOperationToken[playerid] != operationToken' <<<"$save_verified_block" || fail "save verification callback must reject stale operation tokens"
+! grep -Fq 'KillTimer(g_CharacterStateSaveTimer[playerid]);' <<<"$save_written_block" || fail "save timeout must remain active during readback"
+grep -Fq 'KillTimer(g_CharacterStateSaveTimer[playerid]);' <<<"$save_verified_block" || fail "save timeout may be cancelled only after verified readback"
+pass "owner-scoped exact snapshot readback and save timeout lifecycle statically guarded"
+
 printf '\nAll static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
