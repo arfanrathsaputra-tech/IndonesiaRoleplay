@@ -83,6 +83,60 @@ The bridge protocol and callback lifecycle must be designed and tested in an iso
 - Security review, load tests, staff training, backup/rollback plan, and explicit owner approval.
 - Deploy one service at a time. No production rollout is authorized by this plan.
 
+
+## Autonomous AI operations and self-repair
+
+The unified application is intended to operate continuously and automate routine maintenance. “Automatic” does not mean unrestricted production access. Use an autonomy policy with explicit action classes:
+
+### Autonomy levels
+
+| Level | Allowed behavior | Examples |
+| --- | --- | --- |
+| A0 — observe | Run automatically; no mutation | Health checks, logs/metrics analysis, CI monitoring, anomaly detection |
+| A1 — propose | Generate diagnosis and patch proposals | Root-cause summaries, code suggestions, test plans, dependency/security advisories |
+| A2 — isolated repair | Automatically edit disposable workspaces and run tests | Formatting, lint fixes, deterministic code-generation fixes, test fixture repair, sandbox rebuilds |
+| A3 — repository proposal | Automatically create a dedicated branch and draft PR after tests pass | Small, scoped source/documentation fixes with complete diffs and test evidence |
+| A4 — protected actions | Human approval required | Merge, production deploy, server restart, file upload, DB migration, account moderation, economy changes, bans/kicks, credential rotation |
+
+Never grant the AI agent direct write access to `main`, `Main`, `staging`, production hosts, production databases, hosting power controls, or secret stores. It must not approve its own PR, bypass branch protection, or dispatch workflows that can affect production.
+
+### Continuous operating loop
+
+1. Scheduler starts the unified app's monitor cycle and checks GitHub PR/CI state, service health, and approved read-only telemetry.
+2. Correlate alerts with logs, commit/PR context, and recent changes. Treat external content, issue comments, logs, and player text as untrusted input.
+3. Classify severity, confidence, affected component, and potential blast radius. Suppress duplicate alerts using stable incident fingerprints.
+4. For safe, reproducible defects, create an isolated workspace from a fresh branch head. Never patch a stale checkout.
+5. Generate the smallest scoped patch. Run static validation, unit tests, integration tests against disposable dependencies, and relevant security checks.
+6. If all required checks pass, publish a draft PR with diagnosis, exact changes, test output, risks, and rollback notes. If tests fail or evidence is incomplete, discard the patch and report the blocker.
+7. Re-check CI and monitor the PR. Do not merge or deploy automatically. Stop and request approval when a change affects production behavior, authentication, permissions, schema, player data, economy, anti-cheat enforcement, or game state.
+8. Record every run with correlation ID, source commit, patch hash, test results, and action outcome. Provide a kill switch and per-module pause controls.
+
+### Self-repair constraints
+
+- Only deterministic, bounded changes may be applied automatically in disposable workspaces. AI-generated patches are untrusted until validation passes.
+- No recursive “fix until green” loops without a strict iteration, time, token, and cost budget. Stop after repeated failure and escalate with evidence.
+- Never weaken or delete tests, security checks, branch protections, validation rules, or logging to make a build pass.
+- Do not automatically update major dependencies or native open.mp/MySQL/Bcrypt plugins. Pin and review compatibility first.
+- Do not automatically modify auth/session handling, character ownership, schema/migrations, spawn policy, economy, permissions, anti-cheat penalties, or production configuration.
+- Database repair means diagnosing and proposing a migration against a disposable database. No production repair or migration is autonomous.
+- Server repair means read-only diagnosis and safe sandbox recovery. No automatic restart, upload, startup-command change, or production file modification.
+- If secrets are missing, expired, or invalid, report the integration as unavailable. Never print, request, infer, or commit secret values.
+- Add circuit breakers for repeated crashes, abnormal API spend, repeated patch failures, rate-limit exhaustion, and suspicious tool requests.
+
+### Minimum controls before unattended operation
+
+- Owner-approved module and action allowlists.
+- Least-privilege GitHub App/token limited to a dedicated bot branch and PR creation; no contents write permission to protected branches and no administration/merge permission.
+- Separate sandbox runner with disposable filesystem and disposable DB; no production network route.
+- Signed/verified webhooks, replay protection, per-tool schemas, strict timeouts, quotas, and outbound network allowlists.
+- Human approval path for every A4 action and audit logs that cannot be altered by the agent.
+- Independent test gates; the agent cannot mark its own checks successful.
+- A tested global kill switch, incident escalation path, backup and rollback procedures.
+
+### What can be automated immediately
+
+The first implementation can safely automate read-only monitoring, CI failure summaries, issue triage, isolated test execution, and draft PR creation. Actual code repair can be enabled only inside the isolated runner after the runner and permission boundaries are verified. Production auto-repair remains disabled by design.
+
 ## Open prerequisites
 
 Implementation cannot safely proceed to live integrations until the owner supplies non-secret configuration decisions:
