@@ -125,6 +125,13 @@ stock FailDatabaseSession(playerid)
         KillTimer(g_CharacterStateLoadTimer[playerid]);
         g_CharacterStateLoadTimer[playerid] = 0;
     }
+    if (g_CharacterStateSaveTimer[playerid] > 0)
+    {
+        KillTimer(g_CharacterStateSaveTimer[playerid]);
+        g_CharacterStateSaveTimer[playerid] = 0;
+    }
+    g_CharacterPending[playerid] = false;
+    g_CharacterStateSaveConfirmed[playerid] = false;
     g_DatabasePending[playerid] = false;
     g_DatabaseOperation[playerid] = DB_OPERATION_NONE;
     ClearDatabaseQuery(playerid);
