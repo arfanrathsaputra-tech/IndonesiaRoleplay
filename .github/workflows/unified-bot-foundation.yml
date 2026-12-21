@@ -1,0 +1,30 @@
+name: Unified bot foundation
+
+on:
+  pull_request:
+    paths:
+      - "botapp/**"
+      - "tests/test_bot_foundation.py"
+      - ".github/workflows/unified-bot-foundation.yml"
+  push:
+    branches:
+      - "feature/roleplay-bot-ecosystem"
+    paths:
+      - "botapp/**"
+      - "tests/test_bot_foundation.py"
+      - ".github/workflows/unified-bot-foundation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run standard-library unit tests
+        run: python -m unittest discover -s tests -v
