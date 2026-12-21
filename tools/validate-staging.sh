@@ -92,7 +92,7 @@ grep -Fq 'g_RegistrationAwaitingConfirmation[playerid] = true;' "$source_file" |
 grep -Fq 'g_AuthPending[targetid] = true;' "$source_file" || fail "registration persistence does not hold the authentication lock"
 grep -Fq 'if (g_RegistrationAwaitingConfirmation[playerid])' "$source_file" || fail "registration readback confirmation guard missing"
 ! grep -Fq 'Registrasi berhasil. Silakan login.' <(sed -n '/public OnAccountRegistered/,/public OnPasswordVerified/p' "$source_file") || fail "registration success is announced before follow-up SELECT"
-test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 10 || fail "all 10 account/character query enqueue results must be checked"
+test "$(grep -Fc 'if (!mysql_tquery(g_SQL, query,' "$source_file")" -eq 9 || fail "all 9 primary account/character query enqueue results must be checked"
 grep -Fq 'appends a SQL comment containing the player ID and current session token' docs/AUTHENTICATION_RUNTIME_TEST_PLAN.md || fail "runtime plan must disclose per-session SQL correlation"
 ! grep -Fq 'one failed auth query currently rejects every connected player' docs/OPENMP_MIGRATION_AUDIT.md || fail "migration audit contains stale global query-error behavior"
 pass "async database failure and session-reuse guardrails present"
@@ -365,6 +365,7 @@ grep -Fq 'g_CharacterStateSaveConfirmed[playerid] = true;' <(sed -n '/^public On
 grep -Fq 'cache_num_rows() != 1' <(sed -n '/^public OnCharacterStateSaveVerified/,/^}/p' "$source_file") || fail "save readback must prove one owner-scoped row"
 grep -Fq 'g_CharacterStateSaveTimer[playerid] = SetTimerEx' "$source_file" || fail "save timeout must be bounded"
 grep -Fq 'OnCharacterStateSaveWritten' <(sed -n '/^public OnQueryError/,/^}/p' "$source_file") || fail "save SQL errors must be handled fail-closed"
+grep -Fq '!mysql_tquery(g_SQL, query, "OnCharacterStateSaveVerified"' <(sed -n '/^public OnCharacterStateSaveWritten/,/^}/p' "$source_file") || fail "save readback query enqueue result must be checked"
 pass "RPO-0 acknowledged-save path and readback guardrails present"
 
 printf '\nAll static checks passed. This does not replace runtime plugin, database, or gameplay tests.\n'
