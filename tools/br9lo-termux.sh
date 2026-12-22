@@ -116,18 +116,7 @@ list_dir() {
 }
 
 upload_file() {
-  load_config
-  local localfile="${1:-}" remote_dir="${2:-/}" signed confirm
-  [[ -f "$localfile" ]] || die "Usage: $0 upload /local/file /target-folder"
-  printf 'Server: %s\nTarget folder: %s\nLocal file: %s\n' "$BR9LO_SERVER_ID" "$remote_dir" "$localfile"
-  echo "WARNING: this writes a file to the BR9LO server. Back up first."
-  read -r -p "Type UPLOAD-BR9LO to continue: " confirm
-  [[ "$confirm" == "UPLOAD-BR9LO" ]] || die "Upload cancelled"
-  signed="$(api -G "$API/files/upload" --data-urlencode "directory=$remote_dir" | jq -er '.attributes.url')"
-  curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
-    --connect-timeout 15 --max-time 600 -F "files=@${localfile}" "$signed"
-  echo
-  echo "Upload request finished. Verify with: $0 list $remote_dir"
+  die "Upload is disabled: the panel's signed-upload hostname and port allowlist and verified SFTP host-key policy have not been approved. Use read-only list/test commands only."
 }
 
 case "${1:-}" in
