@@ -6,9 +6,9 @@ Scope: record verified implementation, safe module boundaries, and acceptance ga
 
 ## 1. Current verified baseline
 
-The current Pawn gamemode supports account lookup, BCrypt registration/login, a login-attempt limit, spectating before authentication, and an account-owned character list/create/select-verification flow. Character creation is limited to two per account with database-enforced global name uniqueness. Migration 003 adds per-character position/stat rows and constraints. The Pawn runtime now asynchronously reads all nine state fields using both character and account ownership predicates, checks NULLs and value bounds, and keeps the snapshot server-side; it does not yet save these values or activate gameplay. Spawn, chat, commands, and gameplay remain gated; `/stats` is a placeholder. Jobs, economy, vehicles, properties, factions, administration, and roleplay chat are not implemented.
+The current Pawn gamemode supports account lookup, BCrypt registration/login, a login-attempt limit, spectating before authentication, and an account-owned character list/create/select-verification flow. Character creation is limited to two per account with database-enforced global name uniqueness. Migration 003 adds per-character position/stat rows and constraints. The Pawn runtime asynchronously loads all nine state fields using both character and account ownership predicates, checks NULLs and value bounds, and keeps the snapshot server-side. A server-observed snapshot-save path and exact owner-scoped readback are also implemented, but remain dormant until spawn readiness is approved. Spawn, chat, commands, and gameplay remain gated; `/stats` is a placeholder. Jobs, economy, vehicles, properties, factions, administration, and roleplay chat are not implemented.
 
-CI run #217 on PR #51 head `985a1ee0734f5f7494b3fbdbecbdd69bebd39d8f` passed Pawn compilation/AMX verification, headless protocol checks, disposable MariaDB migrations, isolated Linux x86 open.mp/plugin startup, and a MySQL R41-4 async-query smoke test. The new state-loader changes are awaiting their own CI result. This does not establish gameplay-client behavior or production-host compatibility. Authentication runtime cases AUTH-01 through AUTH-19 remain unexecuted.
+CI run #306 on PR #51 head `57eee9fad196933a6786bcf625eda404926d2bcf` completed successfully on 2026-12-21. Both jobs passed: pinned Pawn compilation/AMX verification, repository/static checks, Python and Lua headless protocol tests, disposable MariaDB migration/constraint tests, isolated Linux x86 open.mp/plugin startup, and a BlueG MySQL R41-4 asynchronous query against disposable MariaDB. This does not establish live client dialog round-trip, gameplay behavior, periodic save/recovery semantics, or production-host compatibility. Authentication runtime cases AUTH-01 through AUTH-19 remain unexecuted.
 
 ## 2. Architecture principles
 
@@ -90,8 +90,8 @@ For financial operations, use a transaction and idempotency key so retries canno
 ### Phase B — Character foundation
 - Add character schema and account-to-character ownership constraints.
 - Implement list/create/select with server-side validation and unique-name policy.
-- Load selected character into a bounded in-memory session structure.
-- Save on controlled lifecycle events and disconnect; add periodic persistence only after crash/recovery semantics are designed.
+- Load selected character into a bounded in-memory session structure. The asynchronous owner-scoped loader and validation are implemented; empty/uninitialized snapshots remain NOT READY.
+- A server-observed, owner-scoped multi-table snapshot-save path with exact readback is implemented but deliberately dormant until spawn readiness is approved. Checkpoint cadence, disconnect/shutdown behavior, and crash-recovery semantics remain open.
 - Acceptance: multi-character isolation, concurrent create, reconnect, slot reuse, stale callback and DB failure tests.
 
 ### Phase C — Spawn and basic roleplay interaction
@@ -151,9 +151,10 @@ Until decisions are made, implement infrastructure and tests only; do not invent
 | Disposable MariaDB migrations/constraints | Verified by CI run #217 |
 | Isolated Linux x86 open.mp/plugin startup | Verified by CI run #217 |
 | MySQL R41-4 async query against disposable MariaDB | Verified by CI run #217 |
-| Runtime character-state load/save and recovery | Not implemented |
+| Character state load | Implemented asynchronously with owner/session/operation guards; all fields must be initialized and valid |
+| Character state save | Gated server-observed snapshot path and exact owner-scoped readback implemented; lifecycle activation and recovery tests remain pending |
 | In-game spawn and gameplay-client behavior | Not tested; deliberately gated; repository contains no map/interior assets or approved spawn reference |
-| AUTH-01..AUTH-17 end-to-end | Planned; not executed |
+| AUTH-01..AUTH-19 end-to-end | Planned; not executed |
 | Jobs, economy, vehicles, properties, factions, administration | Not implemented |
 | BR9LO production readiness | Not established; production operations not authorized |
 
