@@ -745,7 +745,8 @@ public OnCharacterReadback(playerid, sessionToken, operationToken, characterID)
 stock bool:IsCharacterStateColumnNull(row, const columnName[])
 {
     new bool:isNull;
-    cache_is_value_name_null(row, columnName, isNull);
+    // Treat a cache accessor failure as missing data; never load implicit zeroes.
+    if (!cache_is_value_name_null(row, columnName, isNull)) return true;
     return isNull;
 }
 
@@ -855,15 +856,23 @@ public OnCharacterStateLoaded(playerid, sessionToken, operationToken, characterI
 
     new interiorID, virtualWorld, skinID;
     new Float:posX, Float:posY, Float:posZ, Float:angle, Float:health, Float:armor;
-    cache_get_value_name_float(0, "pos_x", posX);
-    cache_get_value_name_float(0, "pos_y", posY);
-    cache_get_value_name_float(0, "pos_z", posZ);
-    cache_get_value_name_float(0, "angle", angle);
-    cache_get_value_name_int(0, "interior_id", interiorID);
-    cache_get_value_name_int(0, "virtual_world", virtualWorld);
-    cache_get_value_name_int(0, "skin_id", skinID);
-    cache_get_value_name_float(0, "health", health);
-    cache_get_value_name_float(0, "armor", armor);
+    new bool:stateReadOK = true;
+    if (!cache_get_value_name_float(0, "pos_x", posX)) stateReadOK = false;
+    if (!cache_get_value_name_float(0, "pos_y", posY)) stateReadOK = false;
+    if (!cache_get_value_name_float(0, "pos_z", posZ)) stateReadOK = false;
+    if (!cache_get_value_name_float(0, "angle", angle)) stateReadOK = false;
+    if (!cache_get_value_name_int(0, "interior_id", interiorID)) stateReadOK = false;
+    if (!cache_get_value_name_int(0, "virtual_world", virtualWorld)) stateReadOK = false;
+    if (!cache_get_value_name_int(0, "skin_id", skinID)) stateReadOK = false;
+    if (!cache_get_value_name_float(0, "health", health)) stateReadOK = false;
+    if (!cache_get_value_name_float(0, "armor", armor)) stateReadOK = false;
+
+    if (!stateReadOK)
+    {
+        SendClientMessage(playerid, 0xE74C3CFF,
+            "Pembacaan state karakter gagal. Tidak ada nilai default yang digunakan; spawn tetap terkunci.");
+        return 1;
+    }
 
     if (posX < -3000.0 || posX > 3000.0 ||
         posY < -3000.0 || posY > 3000.0 ||
