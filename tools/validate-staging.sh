@@ -296,6 +296,12 @@ grep -Fq 'g_CharacterID[playerid] != characterID' <<<"$state_load_block" || fail
 for field in pos_x pos_y pos_z angle interior_id virtual_world skin_id health armor; do
   grep -Fq "IsCharacterStateColumnNull(0, \"$field\")" <<<"$state_load_block" || fail "state load must reject NULL $field"
 done
+grep -Fq 'if (!cache_is_value_name_null(row, columnName, isNull)) return true;' "$source_file" || fail "NULL accessor failure must fail closed"
+for field in pos_x pos_y pos_z angle interior_id virtual_world skin_id health armor; do
+  grep -Fq "if (!cache_get_value_name_" "$state_load_block" || fail "state getter success must be checked"
+  grep -Fq "\"$field\"" "$state_load_block" || fail "state getter must read $field"
+done
+grep -Fq 'if (!stateReadOK)' "$state_load_block" || fail "state getter failures must stop state loading"
 grep -Fq 'g_CharacterStateLoaded[playerid] = true;' <<<"$state_load_block" || fail "complete state must be marked loaded"
 grep -Fq 'g_CharacterSpawnReady[playerid] = false;' <<<"$state_load_block" || fail "state load must keep spawn disabled"
 ! grep -Eq 'SpawnPlayer\(|TogglePlayerSpectating\(playerid, false\)|SetPlayerPos\(' <<<"$state_load_block" || fail "state load callback must not activate spawn"
