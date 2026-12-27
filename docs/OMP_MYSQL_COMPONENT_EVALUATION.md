@@ -70,3 +70,32 @@ Current decision: evaluate only. Do not migrate now. BlueG R41-4 remains the act
 - CI compile success proves include-level compilation and AMX creation only; it does not prove component loading or database connectivity.
 - BR9LO deployment and cutover require a separate reviewed plan and explicit approval.
 - The legacy Lemehost GunGame server must remain untouched.
+
+
+## Follow-up review — 2026-12-27
+
+This follow-up records a documentation and release-channel check only. It does not change the evaluation decision above.
+
+### Current official open.mp release signal
+
+The official open.mp homepage currently advertises server version `v1.6.7.3218` and launcher `v1.7.0` (checked 2026-12-27). The public open.mp repository also shows active upstream development, with its repository page reporting activity through 2026-12-24. These are upstream release signals, not evidence of the version installed on BR9LO.
+
+Before any compatibility conclusion, the exact BR9LO server package/version, architecture, OS, libc and OpenSSL runtime still need read-only provider evidence. Do not infer architecture from a prior Linux x86 CI job or from the game endpoint.
+
+### Repository evidence re-check
+
+- The current staging copy of this evaluation remains a research-only gate.
+- The active character runtime PR head remains `00d9bd9cf2ad0ef29ba5968ebf840190385c1de6`; the last recorded workflow run for that exact head is `51525217939` and succeeded.
+- PR #51 still reports a merge conflict against its foundation-schema base. Its successful CI does not resolve the source-history conflict.
+- PR #52 also remains a draft with a merge conflict; its earlier CI result is not evidence of validation against the current character-runtime head.
+- `main` and `staging` remain diverged (staging ahead by 206 commits; main ahead by 5). No mass merge or branch rewrite is recommended.
+
+### Decision unchanged
+
+Keep BlueG MySQL R41-4 as the development dependency. Treat omp-MySQL v1.1.0 only as an isolated proof-of-concept candidate. Do not switch include files, connection configuration, authentication implementation, binaries, database schema, or production runtime based solely on a published release or a compile result.
+
+The next safe gate is a local isolated PoC with a verified release-asset digest, ELF/dependency inspection, pinned open.mp server build, and disposable database TLS negative tests. This can be done without contacting or changing BR9LO.
+
+### Operational boundary
+
+No BR9LO connection, upload, production configuration change, database migration, restart, or cutover was performed or authorized by this review. The legacy Lemehost server remains out of scope and must remain untouched.
