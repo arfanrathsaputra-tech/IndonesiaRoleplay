@@ -129,3 +129,57 @@ Read-only provider inspection is allowed, but no fresh provider evidence was obt
 5. Prepare a human-reviewed deployment plan with commit SHA, artifact SHA-256, exact destination, backup/restore evidence, rollback steps and expected downtime. Do not execute it without explicit approval.
 
 This document is a review aid only. It does not authorize a merge, upload, migration, restart, or cutover.
+
+
+## 9. Follow-up verification — 2026-12-29
+
+A fresh GitHub Actions listing confirms that PR #57's head
+`81b857da588d9bacdd402c1db3b45f21606d6143` completed successfully in
+[run #52209253819](https://github.com/arfanrathsaputra-tech/IndonesiaRoleplay/actions/runs/52209253819)
+on 2026-12-28. The latest listed run at this check is that same run; the
+previous PR #56 run #52043338781 also remains successful. No newer character
+runtime run was found in the returned recent workflow list, so run #51525217939
+remains historical evidence only for its exact head.
+
+The PR #57 metadata remains open and draft. The main/staging comparison was
+repeated and still reports `diverged`, with 206 commits ahead on staging and
+5 commits ahead on main; merge base remains
+`6a99a99123f27fd57ce44d41da62d6cee00253a6`. This does not justify a bulk merge.
+
+### Read-only inventory workflow availability
+
+The staging tree contains
+`.github/workflows/br9lo-readonly-check.yml`, manually dispatched and
+configured for read-only Pterodactyl Client API inventory of server
+`48d56631`. It recursively lists file metadata and prints only an allowlist
+of non-secret `server.cfg` directives; it does not write files or invoke
+power actions. The workflow has not been dispatched in this review, so there
+is no fresh provider/runtime evidence to report. Its presence is not evidence
+that the server was inspected.
+
+The inventory output must be treated as potentially sensitive operational
+metadata. Do not expose credentials, database settings, arbitrary file
+contents, or raw logs. In particular, the workflow's safe-config parser
+normalizes the `rcon` directive to enabled/disabled rather than printing its
+value. Keep all secrets in GitHub Actions secrets.
+
+### Upload workflow: approval binding remains an unresolved release gate
+
+The inspected upload workflow verifies that the selected run is a successful
+`build-staging.yml` run whose branch is literally `staging`, then downloads
+the artifact named `IndonesiaRoleplay-staging-build`. It checks that
+`IndonesiaRoleplay.amx` is non-empty, refuses an existing destination, uploads
+only that file, and verifies the remote reported byte size.
+
+However, the current workflow does not accept an independently approved
+expected commit SHA or expected artifact SHA-256 as required inputs and compare
+them to the selected run/artifact before upload. It prints the run's commit
+and local SHA-256, but printing is not an approval binding. Therefore a
+successful staging run and the workflow's boolean confirmation are not
+sufficient release authorization. Do not dispatch this workflow until a
+separate reviewed plan binds the exact commit, artifact digest, run ID,
+destination, backup/restore evidence and rollback procedure, followed by
+explicit user approval.
+
+No BR9LO API call, upload, configuration change, migration, restart, or
+cutover was performed during this follow-up. Lemehost remains outside scope.
