@@ -7,6 +7,14 @@ on:
         description: "Successful GitHub Actions staging build run ID"
         required: true
         type: string
+      expected_head_sha:
+        description: "Full staging build commit SHA independently reviewed for this upload"
+        required: true
+        type: string
+      expected_artifact_sha256:
+        description: "SHA-256 digest of the exact IndonesiaRoleplay.amx artifact independently reviewed"
+        required: true
+        type: string
       confirm_upload:
         description: "Confirm upload of the AMX file to /gamemodes/"
         required: true
@@ -33,6 +41,8 @@ jobs:
       REMOTE_DIRECTORY: "/gamemodes/"
       API_KEY: ${{ secrets.BR9LO_CLIENT_API_KEY }}
       BUILD_RUN_ID: ${{ inputs.build_run_id }}
+      EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+      EXPECTED_ARTIFACT_SHA256: ${{ inputs.expected_artifact_sha256 }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Validate staging run and credentials
@@ -40,6 +50,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Build run ID must be numeric."; exit 1; }
+          [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::Expected commit SHA must be a full 40-character SHA."; exit 1; }
+          [[ "$EXPECTED_ARTIFACT_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::Expected artifact digest must be a 64-character SHA-256."; exit 1; }
           test -n "$API_KEY" || { echo "::error::Missing repository secret BR9LO_CLIENT_API_KEY."; exit 1; }
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error, sys
@@ -60,6 +72,8 @@ jobs:
               sys.exit("Refusing upload: selected run is not the approved staging build workflow.")
           if run.get("head_branch") != "staging":
               sys.exit("Refusing upload: selected run was not built from staging.")
+          if run.get("head_sha", "").lower() != os.environ["EXPECTED_HEAD_SHA"].lower():
+              sys.exit("Refusing upload: build run commit does not match the independently reviewed commit SHA.")
           if run.get("status") != "completed" or run.get("conclusion") != "success":
               sys.exit("Refusing upload: staging build did not complete successfully.")
           if run.get("event") not in ("push", "workflow_dispatch"):
@@ -86,6 +100,10 @@ jobs:
           file release/IndonesiaRoleplay.amx
           sha256sum release/IndonesiaRoleplay.amx
           test "$(find release -maxdepth 1 -type f -name 'IndonesiaRoleplay.amx' | wc -l)" -eq 1
+          actual_sha256="$(sha256sum release/IndonesiaRoleplay.amx | awk '{print $1}')"
+          expected_sha256="$(printf '%s' "$EXPECTED_ARTIFACT_SHA256" | tr '[:upper:]' '[:lower:]')"
+          test "$actual_sha256" = "$expected_sha256" || { echo "::error::Artifact SHA-256 does not match the independently reviewed digest."; exit 1; }
+          echo "Verified artifact digest against the independently reviewed value."
 
       - name: Inspect destination and refuse to overwrite
         shell: bash
