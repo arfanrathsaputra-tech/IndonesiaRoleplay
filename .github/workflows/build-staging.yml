@@ -12,6 +12,7 @@ on:
       - "tests/**"
       - "docs/**"
       - ".github/workflows/build-staging.yml"
+      - ".github/workflows/br9lo-upload-amx.yml"
   push:
     branches:
       - staging
@@ -23,6 +24,7 @@ on:
       - "tests/**"
       - "docs/**"
       - ".github/workflows/build-staging.yml"
+      - ".github/workflows/br9lo-upload-amx.yml"
   workflow_dispatch:
 
 permissions:
